@@ -40,6 +40,7 @@ namespace FanDesk
         private static string userRuntimeDir = "";
         private static string userPortPath = "";
         private static string userInstallPathFile = "";
+        private static string userAutoStartStateFile = "";
         private static string executablePath = "";
         private static int port;
         private static string apiToken = "";
@@ -100,7 +101,8 @@ namespace FanDesk
 
         private const string AutoStartTaskName = "FanDeskAutoStart";
         private static readonly object autoStartLock = new object();
-        private static AutoStartInfo cachedAutoStart = new AutoStartInfo();
+        // 只整体替换为新的不可变实例，读取侧无需加锁。
+        private static volatile AutoStartInfo cachedAutoStart = new AutoStartInfo();
 
         [STAThread]
         private static void Main(string[] args)
@@ -126,6 +128,7 @@ namespace FanDesk
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fandesk");
             userPortPath = Path.Combine(userRuntimeDir, "runtime.port");
             userInstallPathFile = Path.Combine(userRuntimeDir, "install.path");
+            userAutoStartStateFile = Path.Combine(userRuntimeDir, "autostart.state");
             executablePath = ResolveExecutablePath();
 
             Application.EnableVisualStyles();
@@ -1278,6 +1281,30 @@ namespace FanDesk
             info.gpu.powerW = Round1(SensorValue(FindSensor(gpuHardware, SensorType.Power, "GPU Package", "GPU Power", "GPU Power Total")));
             info.gpu.loadPct = Round1(SensorValue(FindSensor(gpuHardware, SensorType.Load, "GPU Core", "GPU Total", "GPU")));
 
+            double? gpuMemoryUsedMb = SensorValue(FindSensor(gpuHardware, SensorType.SmallData, "GPU Memory Used", "D3D Dedicated Memory Used"));
+            double? gpuMemoryTotalMb = SensorValue(FindSensor(gpuHardware, SensorType.SmallData, "GPU Memory Total", "D3D Dedicated Memory Total"));
+            if (gpuMemoryUsedMb.HasValue)
+            {
+                info.gpu.memoryUsedGb = Round1(Math.Max(0.0, gpuMemoryUsedMb.Value) / 1024.0);
+            }
+            if (gpuMemoryTotalMb.HasValue && gpuMemoryTotalMb.Value > 0)
+            {
+                info.gpu.memoryTotalGb = Round1(gpuMemoryTotalMb.Value / 1024.0);
+            }
+
+            // FindSensor 带子串兜底；只有 "GPU Memory Controller" 的机器上会被误判为显存占用率，
+            // 因此这里必须精确匹配 "GPU Memory"。
+            double? gpuMemoryLoadPct = SensorValue(FindSensorExact(gpuHardware, SensorType.Load, "GPU Memory"));
+            if (!gpuMemoryLoadPct.HasValue &&
+                gpuMemoryUsedMb.HasValue && gpuMemoryTotalMb.HasValue && gpuMemoryTotalMb.Value > 0)
+            {
+                gpuMemoryLoadPct = gpuMemoryUsedMb.Value / gpuMemoryTotalMb.Value * 100.0;
+            }
+            if (gpuMemoryLoadPct.HasValue)
+            {
+                info.gpu.memoryLoadPct = Round1(Math.Min(100.0, Math.Max(0.0, gpuMemoryLoadPct.Value)));
+            }
+
             if (motherboardHardware != null)
             {
                 info.motherboard.name = motherboardHardware.Name;
@@ -1759,6 +1786,24 @@ namespace FanDesk
             }
 
             return FindSensorInList(sensors, type, names);
+        }
+
+        private static ISensor FindSensorExact(IHardware hardware, SensorType type, string name)
+        {
+            if (hardware == null)
+            {
+                return null;
+            }
+
+            foreach (ISensor sensor in hardware.Sensors)
+            {
+                if (sensor.SensorType == type && string.Equals(sensor.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return sensor;
+                }
+            }
+
+            return null;
         }
 
         private static ISensor FindSensorInList(IEnumerable<ISensor> sensors, SensorType type, string[] names)
@@ -2257,12 +2302,10 @@ namespace FanDesk
             payload.executablePath = executablePath;
 
             // 采样热路径只读取缓存，避免每 1.5 秒调用一次 Task Scheduler COM。
+            AutoStartInfo currentAutoStart = cachedAutoStart;
             AutoStartInfo autoStartCopy = new AutoStartInfo();
-            lock (autoStartLock)
-            {
-                autoStartCopy.enabled = cachedAutoStart.enabled;
-                autoStartCopy.noTray = cachedAutoStart.noTray;
-            }
+            autoStartCopy.enabled = currentAutoStart.enabled;
+            autoStartCopy.noTray = currentAutoStart.noTray;
             payload.autoStart = autoStartCopy;
             return payload;
         }
@@ -2407,6 +2450,19 @@ namespace FanDesk
             return "";
         }
 
+        private static void WriteAutoStartStateFile(bool enabled)
+        {
+            try
+            {
+                Directory.CreateDirectory(userRuntimeDir);
+                File.WriteAllText(userAutoStartStateFile, enabled ? "1" : "0", new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+            }
+        }
+
         private static void RefreshAutoStartCache()
         {
             AutoStartInfo info;
@@ -2416,14 +2472,13 @@ namespace FanDesk
             }
             catch (Exception ex)
             {
+                // COM 临时故障时保留上次有效缓存，避免把 autostart.state 覆盖成 0。
                 Debug.WriteLine(ex.ToString());
-                info = new AutoStartInfo();
+                return;
             }
 
-            lock (autoStartLock)
-            {
-                cachedAutoStart = info;
-            }
+            cachedAutoStart = info;
+            WriteAutoStartStateFile(info.enabled);
         }
 
         private static AutoStartInfo QueryAutoStartInfo()
@@ -2464,16 +2519,47 @@ namespace FanDesk
                     throw;
                 }
 
-                info.enabled = true;
-                definition = ComGet(task, "Definition");
-                actions = ComGet(definition, "Actions");
-                int actionCount = Convert.ToInt32(ComGet(actions, "Count"), CultureInfo.InvariantCulture);
-                if (actionCount > 0)
+                // 任务存在但可能已被禁用；读取失败时按“可用”处理。
+                try
                 {
-                    action = ComGet(actions, "Item", 1);
-                    string arguments = Convert.ToString(ComGet(action, "Arguments"), CultureInfo.InvariantCulture);
-                    info.noTray = arguments != null &&
-                        arguments.IndexOf("--no-tray", StringComparison.OrdinalIgnoreCase) >= 0;
+                    object enabledValue = ComGet(task, "Enabled");
+                    info.enabled = !(enabledValue is bool) || (bool)enabledValue;
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(ex.ToString());
+                    info.enabled = true;
+                }
+                if (!info.enabled)
+                {
+                    return info;
+                }
+
+                // 读取失败（偶发 COM 异常）时保留 enabled = true，不把已存在任务误判为未开启。
+                try
+                {
+                    definition = ComGet(task, "Definition");
+                    actions = ComGet(definition, "Actions");
+                    int actionCount = Convert.ToInt32(ComGet(actions, "Count"), CultureInfo.InvariantCulture);
+                    if (actionCount > 0)
+                    {
+                        action = ComGet(actions, "Item", 1);
+                        string arguments = Convert.ToString(ComGet(action, "Arguments"), CultureInfo.InvariantCulture);
+                        info.noTray = arguments != null &&
+                            arguments.IndexOf("--no-tray", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                        string actionPath = Convert.ToString(ComGet(action, "Path"), CultureInfo.InvariantCulture);
+                        if (!string.IsNullOrEmpty(executablePath) &&
+                            !IsSameExecutablePath(executablePath, actionPath))
+                        {
+                            // 任务指向旧目录的 FanDesk.exe，视为不可用，避免插件反复拉起失败。
+                            info.enabled = false;
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(ex.ToString());
                 }
 
                 return info;
@@ -2487,6 +2573,37 @@ namespace FanDesk
                 ReleaseCom(folder);
                 ReleaseCom(service);
             }
+        }
+
+        private static bool IsSameExecutablePath(string left, string right)
+        {
+            string normalizedLeft = TrimQuotedPath(left);
+            string normalizedRight = TrimQuotedPath(right);
+            if (normalizedLeft.Length == 0 || normalizedRight.Length == 0)
+            {
+                return true;
+            }
+
+            try
+            {
+                return string.Equals(
+                    Path.GetFullPath(normalizedLeft),
+                    Path.GetFullPath(normalizedRight),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return string.Equals(normalizedLeft, normalizedRight, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        private static string TrimQuotedPath(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return "";
+            }
+            return value.Trim().Trim('"');
         }
 
         private static void SetAutoStart(bool enable, bool noTray)
@@ -2534,6 +2651,7 @@ namespace FanDesk
                         }
 
                         cachedAutoStart = new AutoStartInfo();
+                        WriteAutoStartStateFile(false);
                         return;
                     }
 
@@ -2542,7 +2660,11 @@ namespace FanDesk
                         throw new FileNotFoundException("未找到 FanDesk.exe，请先完成编译并确认程序路径。");
                     }
 
-                    string currentUser = WindowsIdentity.GetCurrent().Name;
+                    string currentUser;
+                    using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                    {
+                        currentUser = identity.Name;
+                    }
                     definition = ComCall(service, "NewTask", 0);
 
                     registrationInfo = ComGet(definition, "RegistrationInfo");
@@ -5515,6 +5637,9 @@ echo ""END=1""
             public double? tempHotSpot;
             public double? powerW;
             public double? loadPct;
+            public double? memoryLoadPct;
+            public double? memoryUsedGb;
+            public double? memoryTotalGb;
         }
 
         private sealed class MotherboardInfo

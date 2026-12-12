@@ -4,7 +4,7 @@ FanDesk 是一款面向 Windows 的轻量硬件监控与风扇控制工具：原
 
 ## 功能特性
 
-- **硬件监控**：CPU、GPU、主板、内存、硬盘的温度与负载，包括 CPU 封装温度、GPU 核心温度与主板传感器。
+- **硬件监控**：CPU、GPU、主板、内存、硬盘的温度与负载，包括 CPU 封装温度、GPU 核心温度、GPU 显存占用率与已用 / 总显存，以及主板传感器。
 - **磁盘容量概览**：在硬件概览的每块本机硬盘名称下直接显示可用 / 总容量；远端 Linux 设备按物理盘聚合展示，无 SMART 的设备保留挂载点容量列表。
 - **风扇控制**：通过 LibreHardwareMonitorLib 控制主板风扇与 NVIDIA 显卡风扇，支持软件调速、停转与交还 BIOS / 驱动默认控制。
 - **预设模式**：BIOS 默认、静音模式、均衡模式、强冷散热，以及可保存的「我的预设」。
@@ -163,11 +163,12 @@ FanDesk.exe --silent --no-tray
 | POST | `/api/show` | 打开面板 |
 | POST | `/api/exit` | 恢复默认并退出程序 |
 
-POST 请求必须携带 `X-FanDesk-Token: <token>`，请求体必须声明 `Content-Type: application/json`。Token 每次启动随机生成。
+POST 请求必须携带 `X-FanDesk-Token: <token>`；需要 JSON 请求体的接口（`/api/mode`、`/api/fan`、`/api/theme`、`/api/autostart`、`/api/preset/save`）还必须声明 `Content-Type: application/json`。Token 每次启动随机生成。
 
 ## 安全机制
 
 - **本地 API 防护**：仅绑定 `127.0.0.1`；校验 `Host` 与 `Origin` 白名单；每次启动生成随机 Token；POST 请求校验 `X-FanDesk-Token` 与 JSON 内容类型。
+- **防护边界**：本地随机 Token 与 `Host` / `Origin` 校验用于防止浏览器跨站请求与 CSRF，不构成同机同用户恶意进程的权限隔离边界。开启「免 UAC 开机自启」会以最高权限运行当前 `FanDesk.exe`，请将程序放在可信目录。
 - **风扇安全下限**：CPU 风扇禁止停转且最低 25%；水泵禁止停转且最低 30%；`canStop=false` 的通道同样拒绝停转。
 - **未识别通道保护**：未在 `fanProfiles` 中声明的通道按防误停策略处理，默认不可停转、最低 25%。
 - **高温 Fail-Safe**：非 BIOS 默认且非强冷散热模式下，连续 3 次采样超过危险阈值时，恢复全部 BIOS 默认控制并记录原因。
@@ -248,7 +249,9 @@ aitoolbox plugin reload fandesk-monitor
 
 安装后主顶栏出现 FanDesk Tab。`FanDesk.exe` 启动时会自动把端口与令牌写入用户级发现文件 `~/.fandesk/runtime.port`，插件在 `package.json` 中通过 `aiToolbox.fsRoots` 声明了对 `~/.fandesk` 的只读需求，因此首次打开时页面顶部会显示紧凑的连接提示条：点击「一键授权连接」即可由 AI Toolbox 记录授权并自动连接；也可以在 AI Toolbox 插件中心的「目录权限」中批准该项。若 `~/.fandesk` 尚未创建，请先启动一次 `FanDesk.exe`。顶部栏的文件夹按钮保留，可随时手动选择 FanDesk 安装目录。
 
-插件同时声明了 `process:spawn` 权限。在支持该能力的 AI Toolbox 版本中，若后台服务未运行，面板横幅会直接提供「启动服务」。`FanDesk.exe` 每次启动都会把自身完整路径写入 `~/.fandesk/install.path`（退出时保留），插件优先读取该文件，并把路径自动保存到 FanDesk 插件「配置选项」的 `executablePath` 字段；因此只有从未启动过 `FanDesk.exe`、且「配置选项」中也没有 `executablePath` 时，才需要第一次手动选择 `FanDesk.exe`。之后无论是「启动服务」还是退出后的「重新启动服务」，都会直接复用已记住的路径，不再弹出选择框；也可以随时在插件中心打开 FanDesk 的「配置选项」手动修改 `executablePath`。首次启动仍需在 AI Toolbox 的启动确认弹窗与 Windows UAC 中允许，插件以 `FanDesk.exe --silent --no-tray` 拉起后台服务并自动等待连接；不支持 `aiToolbox.process` 的旧版宿主则保持「重新检测 / 手动选目录」流程。
+插件同时声明了 `process:spawn` 权限。在支持该能力的 AI Toolbox 版本中，若后台服务未运行，面板横幅会直接提供「启动服务」。`FanDesk.exe` 每次启动都会把自身完整路径写入 `~/.fandesk/install.path`（退出时保留）。插件启动服务时按以下顺序查找路径：优先复用插件「配置选项」中的 `executablePath`；没有时读取 `~/.fandesk/install.path`（需已授权 `~/.fandesk`）；两者都不存在才需要首次手动选择一次 `FanDesk.exe`。读取到的路径会自动保存到「配置选项」的 `executablePath` 字段，之后无论是「启动服务」还是退出后的「重新启动服务」，都会直接复用已记住的路径，不再弹出选择框；也可以随时在插件中心打开 FanDesk 的「配置选项」手动修改 `executablePath`。首次启动仍需在 AI Toolbox 的启动确认弹窗与 Windows UAC 中允许，插件以 `FanDesk.exe --silent --no-tray` 拉起后台服务并自动等待连接；不支持 `aiToolbox.process` 的旧版宿主则保持「重新检测 / 手动选目录」流程。
+
+已开启免 UAC 开机自启时，插件会优先通过计划任务启动后台服务：`FanDesk.exe` 把自启状态写入 `~/.fandesk/autostart.state`（退出时保留），插件读取到开启状态后调用 `Start-ScheduledTask -TaskName FanDeskAutoStart`，无需再次确认 UAC；若计划任务触发失败（例如宿主权限不足或任务已被删除），或触发后等待超时仍未连上服务，则自动回退为直接启动 `FanDesk.exe`；未开启开机自启时同样直接启动 `FanDesk.exe`。
 
 原生托盘菜单与 AI Toolbox 托盘菜单均支持 BIOS 默认、静音、均衡、强冷散热与「我的预设」五种模式切换；「我的预设」在保存过自定义转速前保持禁用。
 

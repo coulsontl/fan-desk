@@ -1047,7 +1047,8 @@ input {
 .mini-metrics {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   margin-top: auto;
 }
 
@@ -1260,7 +1261,7 @@ input {
   min-width: 0;
 }
 
-.storage-section-head {
+.hw-sub-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1268,10 +1269,9 @@ input {
   min-width: 0;
 }
 
-.storage-section-title {
-  color: var(--text-3);
-  font-size: 9.7px;
-  font-weight: 600;
+.hw-sub-row .hw-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .storage-section-meta {
@@ -2636,6 +2636,7 @@ input {
         <div class="mini-metrics">
           <span class="mini-metric">功耗 <b><span id="gpuPower">--</span><small>W</small></b></span>
           <span class="mini-metric">负载 <b><span id="gpuLoad">--</span><small>%</small></b></span>
+          <span class="mini-metric" id="gpuMemMetric">显存 <b><span id="gpuMemLoad">--</span><small>%</small></b></span>
         </div>
         <div class="meter" id="gpuMeter" role="progressbar" aria-label="显卡负载" aria-valuemin="0" aria-valuemax="100">
           <span id="gpuMeterFill"></span>
@@ -2674,14 +2675,13 @@ input {
               <span class="hw-title">固态硬盘</span>
               <span class="status-dot tone-muted" id="storageDot" title="硬盘温度状态"></span>
             </div>
-            <div class="hw-name" id="storageSummary">正在读取…</div>
+            <div class="hw-sub-row">
+              <div class="hw-name" id="storageSummary">正在读取…</div>
+              <span class="storage-section-meta">注意 60°C · 告警 70°C</span>
+            </div>
           </div>
         </div>
         <div class="storage-section">
-          <div class="storage-section-head">
-            <span class="storage-section-title">硬盘温度</span>
-            <span class="storage-section-meta">注意 60°C · 告警 70°C</span>
-          </div>
           <div class="storage-list" id="storageList">
             <div class="storage-empty">正在读取…</div>
           </div>
@@ -2858,6 +2858,10 @@ input {
   const DISCONNECTED_STORAGE_KEY = 'fandes.showDisconnected';
   const GRANT_STORAGE_KEY = 'fandes.grantId';
   const EXE_GRANT_STORAGE_KEY = 'fandesk.exeGrantId';
+  const AUTO_START_STATE_STORAGE_KEY = 'fandesk.autoStartEnabled';
+  const AUTO_START_STATE_FILE = 'autostart.state';
+  const POWERSHELL_EXE_PATH = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  const AUTO_START_TASK_NAME = 'FanDeskAutoStart';
   const FAN_DESK_EXE_NAME = 'FanDesk.exe';
   const LAUNCH_ARGS = ['--silent', '--no-tray'];
   const LAUNCH_POLL_MAX_ATTEMPTS = 15;
@@ -2906,7 +2910,9 @@ input {
     connectionAttemptSeq: 0,
     conn: { port: 0, token: '' },
     grantId: '',
+    autoStartStateValue: null,
     ignoredExecutablePath: '',
+    lastSyncedExecutablePath: '',
     traySignature: null,
     fanCards: new Map(),
     alertHtml: null,
@@ -2975,6 +2981,8 @@ input {
     dom.gpuHotspot = document.getElementById('gpuHotspot');
     dom.gpuPower = document.getElementById('gpuPower');
     dom.gpuLoad = document.getElementById('gpuLoad');
+    dom.gpuMemMetric = document.getElementById('gpuMemMetric');
+    dom.gpuMemLoad = document.getElementById('gpuMemLoad');
     dom.gpuMeter = document.getElementById('gpuMeter');
     dom.gpuMeterFill = document.getElementById('gpuMeterFill');
 
@@ -3139,7 +3147,10 @@ input {
   }
 
   function normalizeExecutablePath(value) {
-    return String(value == null ? '' : value).trim().replace(/^\\\\\?\\/, '');
+    return String(value == null ? '' : value)
+      .trim()
+      .replace(/^\\\\\?\\UNC\\/i, '\\\\')
+      .replace(/^\\\\\?\\/, '');
   }
 
   async function readPluginOptions() {
@@ -3222,12 +3233,65 @@ input {
     return '';
   }
 
+  async function readAutoStartStateFromGrants() {
+    try {
+      if (!window.aiToolbox || !window.aiToolbox.fs ||
+          typeof window.aiToolbox.fs.listGrants !== 'function' ||
+          typeof window.aiToolbox.fs.readText !== 'function') return null;
+
+      const grants = await window.aiToolbox.fs.listGrants();
+      const dirGrants = (Array.isArray(grants) ? grants : [])
+        .filter((grant) => grant && grant.id && grant.kind === 'dir');
+      if (dirGrants.length === 0) return null;
+
+      const orderedGrants = [];
+      const declaredGrant = dirGrants.find((grant) => grant.declaredId === DECLARED_RUNTIME_ROOT_ID);
+      if (declaredGrant) orderedGrants.push(declaredGrant);
+      dirGrants.forEach((grant) => {
+        if (!declaredGrant || grant.id !== declaredGrant.id) orderedGrants.push(grant);
+      });
+
+      for (const grant of orderedGrants) {
+        try {
+          const result = await window.aiToolbox.fs.readText(grant.id, AUTO_START_STATE_FILE);
+          const firstLine = String(result && result.content || '').split(/\r?\n/)[0].trim().toLowerCase();
+          if (firstLine === '1' || firstLine === 'true') return true;
+          if (firstLine === '0' || firstLine === 'false') return false;
+        } catch (error) {
+          /* 该授权下没有 autostart.state，继续尝试其他授权 */
+        }
+      }
+    } catch (error) {
+      /* 读取授权列表失败时回退到 KV 缓存 */
+    }
+    return null;
+  }
+
+  async function isAutoStartEnabledOffline() {
+    const fileState = await readAutoStartStateFromGrants();
+    if (fileState !== null) return fileState;
+    const storedState = await storageGet(AUTO_START_STATE_STORAGE_KEY);
+    return String(storedState == null ? '' : storedState).trim() === '1';
+  }
+
   function hasProcessLaunchSupport() {
     return Boolean(
       window.aiToolbox &&
       window.aiToolbox.process &&
       typeof window.aiToolbox.process.launch === 'function'
     );
+  }
+
+  function hasProcessExecSupport() {
+    return Boolean(
+      window.aiToolbox &&
+      window.aiToolbox.process &&
+      typeof window.aiToolbox.process.exec === 'function'
+    );
+  }
+
+  function hasProcessLaunchOrExecSupport() {
+    return hasProcessLaunchSupport() || hasProcessExecSupport();
   }
 
   function parsePortFile(content) {
@@ -3410,7 +3474,7 @@ input {
     } else if (mode === 'offline') {
       dom.connectBanner.dataset.tone = 'warn';
       dom.connectBannerTitle.textContent = '未检测到运行中的 FanDesk 后台服务';
-      if (hasProcessLaunchSupport()) {
+      if (hasProcessLaunchOrExecSupport()) {
         dom.connectBannerText.textContent = '可在 AI Toolbox 确认后直接以无托盘模式启动 FanDesk.exe，或手动启动后点击「重新检测」。';
         dom.connectPrimaryBtn.textContent = '启动服务';
         dom.connectPrimaryBtn.disabled = false;
@@ -3433,7 +3497,7 @@ input {
       dom.connectBannerTitle.textContent = 'FanDesk 后台服务已退出';
       dom.connectBannerText.textContent = '可点击右侧按钮重新以无托盘模式启动后台服务。';
       dom.connectPrimaryBtn.textContent = '重新启动服务';
-      dom.connectPrimaryBtn.disabled = !hasProcessLaunchSupport();
+      dom.connectPrimaryBtn.disabled = !hasProcessLaunchOrExecSupport();
     } else if (mode === 'bridge') {
       dom.connectBanner.dataset.tone = 'danger';
       dom.connectBannerTitle.textContent = '无法加载 AI Toolbox 桥接';
@@ -3577,7 +3641,9 @@ input {
     // 1. 插件「配置选项」中记住的 FanDesk.exe 完整路径。
     const pluginOptions = await readPluginOptions();
     const configuredPath = normalizeExecutablePath(pluginOptions.executablePath);
-    if (configuredPath) return { path: configuredPath };
+    if (configuredPath && configuredPath !== state.ignoredExecutablePath) {
+      return { path: configuredPath };
+    }
 
     // 2. FanDesk.exe 启动时写入的 ~/.fandesk/install.path。
     const installedPath = await readInstalledExecutablePath();
@@ -3599,6 +3665,7 @@ input {
     const resolveFromGrant = async (grant) => {
       if (grant.kind === 'file') {
         const grantPath = normalizeExecutablePath(grant.path);
+        if (grantPath && grantPath === state.ignoredExecutablePath) return null;
         if (/fandesk\.exe$/i.test(grantPath)) {
           await saveExecutablePathToOptions(grantPath);
         }
@@ -3609,8 +3676,9 @@ input {
           const info = await window.aiToolbox.fs.stat(grant.id, FAN_DESK_EXE_NAME);
           if (info && info.exists && !info.isDir) {
             const grantRoot = String(grant.path || '').trim().replace(/[\\/]+$/, '');
-            if (grantRoot) {
-              await saveExecutablePathToOptions(grantRoot + '\\' + FAN_DESK_EXE_NAME);
+            const candidatePath = grantRoot ? grantRoot + '\\' + FAN_DESK_EXE_NAME : '';
+            if (candidatePath && candidatePath !== state.ignoredExecutablePath) {
+              await saveExecutablePathToOptions(candidatePath);
             }
             return { grantId: grant.id, relPath: FAN_DESK_EXE_NAME };
           }
@@ -3671,15 +3739,79 @@ input {
     return { grantId: picked.id, relPath: '' };
   }
 
+  async function waitForBackgroundService() {
+    for (let attempt = 0; attempt < LAUNCH_POLL_MAX_ATTEMPTS; attempt += 1) {
+      await delay(LAUNCH_POLL_INTERVAL_MS);
+      const connected = await attemptConnection({ persistGrant: true, quiet: true });
+      if (connected) return true;
+    }
+    return false;
+  }
+
   async function launchFanDeskService() {
     if (state.launching) return;
-    if (!hasProcessLaunchSupport()) {
+    if (!hasProcessLaunchOrExecSupport()) {
       showToast('当前版本 AI Toolbox 暂不支持从插件启动本机程序，请升级宿主或手动启动 FanDesk.exe', 'warn');
       return;
     }
 
     state.launching = true;
     try {
+      const preferScheduledTask = hasProcessExecSupport() && await isAutoStartEnabledOffline();
+      if (preferScheduledTask) {
+        showBanner('launching');
+        dom.connectBannerText.textContent = '正在通过已开启的开机自启计划任务启动 FanDesk 服务…';
+        let execResult = null;
+        try {
+          execResult = await window.aiToolbox.process.exec({
+            path: POWERSHELL_EXE_PATH,
+            args: ['-NoProfile', '-Command', 'Start-ScheduledTask -TaskName ' + AUTO_START_TASK_NAME],
+            timeoutMs: 10000,
+            reason: '通过已开启的开机自启计划任务（FanDeskAutoStart）在后台启动 FanDesk 服务'
+          });
+        } catch (error) {
+          const message = humanizeError(error, '计划任务启动失败');
+          const lowerMessage = message.toLowerCase();
+          if (lowerMessage.includes('denied') || lowerMessage.includes('cancel')) {
+            showBanner('offline');
+            showToast('已取消启动 FanDesk 服务', 'info');
+            return;
+          }
+        }
+
+        let scheduledTaskNotConnected = false;
+        if (execResult && execResult.exitCode === 0 && !execResult.timedOut) {
+          dom.connectBannerText.textContent = '已通过计划任务触发启动，正在等待 FanDesk 服务就绪…';
+          const connected = await waitForBackgroundService();
+          if (connected) {
+            state.ignoredExecutablePath = '';
+            showToast('FanDesk 后台服务已启动', 'success');
+            return;
+          }
+          if (!hasProcessLaunchSupport()) {
+            showBanner('offline', '服务启动较慢或计划任务启动未完成，可点击「重新检测」重试。');
+            return;
+          }
+          scheduledTaskNotConnected = true;
+          showToast('计划任务未拉起服务，尝试直接启动程序…', 'warn');
+        }
+
+        if (!hasProcessLaunchSupport()) {
+          showBanner('offline', '计划任务触发未成功；当前 AI Toolbox 版本不支持直接启动程序，请手动启动 FanDesk.exe。');
+          showToast('当前版本 AI Toolbox 暂不支持从插件启动本机程序，请手动启动 FanDesk.exe', 'warn');
+          return;
+        }
+        if (!scheduledTaskNotConnected) {
+          showToast('计划任务触发未成功，改用程序直接启动…', 'warn');
+        }
+      }
+
+      if (!hasProcessLaunchSupport()) {
+        showBanner('offline', '开机自启未开启，且当前 AI Toolbox 版本不支持直接启动程序；请手动启动 FanDesk.exe。');
+        showToast('当前版本 AI Toolbox 暂不支持从插件启动本机程序，请手动启动 FanDesk.exe', 'warn');
+        return;
+      }
+
       const target = await resolveFanDeskExecutable();
       if (!target) return;
 
@@ -3707,7 +3839,7 @@ input {
           showToast('已取消启动 FanDesk 服务', 'info');
           return;
         }
-        if (/has no grant|does not exist|no longer|not a file|not a folder|failed to read|unknown grant/i.test(message)) {
+        if (/has no grant|does not exist|no longer|not a file|not a folder|failed to read|failed to resolve|must be absolute|unknown grant/i.test(message)) {
           if (target.path) {
             state.ignoredExecutablePath = target.path;
             await clearExecutablePathOption();
@@ -3727,13 +3859,11 @@ input {
 
       dom.connectBannerText.textContent = '已发起启动请求，正在等待 FanDesk 服务就绪…（若弹出 UAC 请允许）';
 
-      for (let attempt = 0; attempt < LAUNCH_POLL_MAX_ATTEMPTS; attempt += 1) {
-        await delay(LAUNCH_POLL_INTERVAL_MS);
-        const connected = await attemptConnection({ persistGrant: true, quiet: true });
-        if (connected) {
-          showToast('FanDesk 后台服务已启动', 'success');
-          return;
-        }
+      const connected = await waitForBackgroundService();
+      if (connected) {
+        state.ignoredExecutablePath = '';
+        showToast('FanDesk 后台服务已启动', 'success');
+        return;
       }
 
       showBanner('offline', '服务启动较慢或 UAC 未通过，可点击「重新检测」重试。');
@@ -3991,6 +4121,13 @@ input {
   function applyStatus(status) {
     state.status = status;
     state.receivedAt = Date.now();
+    if (status && status.autoStart && typeof status.autoStart.enabled === 'boolean') {
+      const autoStartStateValue = status.autoStart.enabled ? '1' : '0';
+      if (state.autoStartStateValue !== autoStartStateValue) {
+        state.autoStartStateValue = autoStartStateValue;
+        void storageSet(AUTO_START_STATE_STORAGE_KEY, autoStartStateValue);
+      }
+    }
     updateConnectionUi();
     renderAutoStart();
     renderModes();
@@ -4005,7 +4142,8 @@ input {
     updateTrayShortcuts();
 
     const statusExecutablePath = normalizeExecutablePath(status && status.executablePath);
-    if (statusExecutablePath) {
+    if (statusExecutablePath && statusExecutablePath !== state.lastSyncedExecutablePath) {
+      state.lastSyncedExecutablePath = statusExecutablePath;
       void saveExecutablePathToOptions(statusExecutablePath);
     }
   }
@@ -4689,6 +4827,12 @@ input {
     dom.gpuHotspot.textContent = hotspotTemp === null ? '--' : `${formatNumber(hotspotTemp, 1)}°C`;
     dom.gpuPower.textContent = formatNumber(gpu.powerW, 1) || '--';
     dom.gpuLoad.textContent = formatNumber(gpu.loadPct, 1) || '--';
+    dom.gpuMemLoad.textContent = formatNumber(gpu.memoryLoadPct, 1) || '--';
+    const gpuMemoryUsed = numberOf(gpu.memoryUsedGb);
+    const gpuMemoryTotal = numberOf(gpu.memoryTotalGb);
+    dom.gpuMemMetric.title = gpuMemoryUsed !== null && gpuMemoryTotal !== null
+      ? `显存已用 ${formatNumber(gpuMemoryUsed, 1)} / ${formatNumber(gpuMemoryTotal, 1)} GB`
+      : '显存占用率';
     setMeter(dom.gpuMeterFill, dom.gpuMeter, numberOf(gpu.loadPct));
 
     dom.boardName.textContent = board.name || '主板';
@@ -5284,7 +5428,7 @@ input {
       renderModes();
       renderFans();
       updateUpdatedText();
-      if (hasProcessLaunchSupport()) {
+      if (hasProcessLaunchOrExecSupport()) {
         showBanner('exited');
       }
     } catch (error) {
@@ -5303,7 +5447,7 @@ input {
       if (state.connecting || state.launching) return;
       if (state.bannerMode === 'unauthorized') {
         void requestRuntimeRoot();
-      } else if (state.bannerMode === 'offline' && hasProcessLaunchSupport()) {
+      } else if (state.bannerMode === 'offline' && hasProcessLaunchOrExecSupport()) {
         void launchFanDeskService();
       } else if (state.bannerMode === 'exited') {
         void launchFanDeskService();
@@ -5312,7 +5456,7 @@ input {
       }
     });
     dom.connectSecondaryBtn.addEventListener('click', () => {
-      if (state.bannerMode === 'offline' && hasProcessLaunchSupport()) {
+      if (state.bannerMode === 'offline' && hasProcessLaunchOrExecSupport()) {
         void attemptConnection({ persistGrant: true });
       } else {
         void pickFanDeskDirectory();

@@ -1061,7 +1061,8 @@ input {
 .mini-metrics {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   margin-top: auto;
 }
 
@@ -1274,7 +1275,7 @@ input {
   min-width: 0;
 }
 
-.storage-section-head {
+.hw-sub-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1282,10 +1283,9 @@ input {
   min-width: 0;
 }
 
-.storage-section-title {
-  color: var(--text-3);
-  font-size: 9.7px;
-  font-weight: 600;
+.hw-sub-row .hw-name {
+  flex: 1;
+  min-width: 0;
 }
 
 .storage-section-meta {
@@ -2553,6 +2553,7 @@ input {
         <div class="mini-metrics">
           <span class="mini-metric">功耗 <b><span id="gpuPower">--</span><small>W</small></b></span>
           <span class="mini-metric">负载 <b><span id="gpuLoad">--</span><small>%</small></b></span>
+          <span class="mini-metric" id="gpuMemMetric">显存 <b><span id="gpuMemLoad">--</span><small>%</small></b></span>
         </div>
         <div class="meter" id="gpuMeter" role="progressbar" aria-label="显卡负载" aria-valuemin="0" aria-valuemax="100">
           <span id="gpuMeterFill"></span>
@@ -2591,14 +2592,13 @@ input {
               <span class="hw-title">固态硬盘</span>
               <span class="status-dot tone-muted" id="storageDot" title="硬盘温度状态"></span>
             </div>
-            <div class="hw-name" id="storageSummary">正在读取…</div>
+            <div class="hw-sub-row">
+              <div class="hw-name" id="storageSummary">正在读取…</div>
+              <span class="storage-section-meta">注意 60°C · 告警 70°C</span>
+            </div>
           </div>
         </div>
         <div class="storage-section">
-          <div class="storage-section-head">
-            <span class="storage-section-title">硬盘温度</span>
-            <span class="storage-section-meta">注意 60°C · 告警 70°C</span>
-          </div>
           <div class="storage-list" id="storageList">
             <div class="storage-empty">正在读取…</div>
           </div>
@@ -2862,6 +2862,8 @@ input {
     dom.gpuHotspot = document.getElementById('gpuHotspot');
     dom.gpuPower = document.getElementById('gpuPower');
     dom.gpuLoad = document.getElementById('gpuLoad');
+    dom.gpuMemMetric = document.getElementById('gpuMemMetric');
+    dom.gpuMemLoad = document.getElementById('gpuMemLoad');
     dom.gpuMeter = document.getElementById('gpuMeter');
     dom.gpuMeterFill = document.getElementById('gpuMeterFill');
 
@@ -3947,6 +3949,12 @@ input {
     dom.gpuHotspot.textContent = hotspotTemp === null ? '--' : `${formatNumber(hotspotTemp, 1)}°C`;
     dom.gpuPower.textContent = formatNumber(gpu.powerW, 1) || '--';
     dom.gpuLoad.textContent = formatNumber(gpu.loadPct, 1) || '--';
+    dom.gpuMemLoad.textContent = formatNumber(gpu.memoryLoadPct, 1) || '--';
+    const gpuMemoryUsed = numberOf(gpu.memoryUsedGb);
+    const gpuMemoryTotal = numberOf(gpu.memoryTotalGb);
+    dom.gpuMemMetric.title = gpuMemoryUsed !== null && gpuMemoryTotal !== null
+      ? `显存已用 ${formatNumber(gpuMemoryUsed, 1)} / ${formatNumber(gpuMemoryTotal, 1)} GB`
+      : '显存占用率';
     setMeter(dom.gpuMeterFill, dom.gpuMeter, numberOf(gpu.loadPct));
 
     dom.boardName.textContent = board.name || '主板';
