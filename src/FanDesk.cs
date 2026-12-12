@@ -39,6 +39,8 @@ namespace FanDesk
         private static string portPath = "";
         private static string userRuntimeDir = "";
         private static string userPortPath = "";
+        private static string userInstallPathFile = "";
+        private static string executablePath = "";
         private static int port;
         private static string apiToken = "";
         private static HttpListener httpListener;
@@ -119,6 +121,8 @@ namespace FanDesk
             userRuntimeDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fandesk");
             userPortPath = Path.Combine(userRuntimeDir, "runtime.port");
+            userInstallPathFile = Path.Combine(userRuntimeDir, "install.path");
+            executablePath = ResolveExecutablePath();
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -2245,6 +2249,7 @@ namespace FanDesk
             payload.presets = BuildPresets(customPresetSaved);
             payload.remoteHosts = remoteHosts;
             payload.localHostName = localHostName;
+            payload.executablePath = executablePath;
             return payload;
         }
 
@@ -2353,6 +2358,41 @@ namespace FanDesk
             return "";
         }
 
+        private static string ResolveExecutablePath()
+        {
+            try
+            {
+                using (Process currentProcess = Process.GetCurrentProcess())
+                {
+                    if (currentProcess.MainModule != null)
+                    {
+                        string processPath = currentProcess.MainModule.FileName;
+                        if (!string.IsNullOrEmpty(processPath))
+                        {
+                            return processPath;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            try
+            {
+                string assemblyPath = Assembly.GetExecutingAssembly().Location;
+                if (!string.IsNullOrEmpty(assemblyPath))
+                {
+                    return assemblyPath;
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            return "";
+        }
+
         private static void WritePortFile()
         {
             try
@@ -2368,6 +2408,10 @@ namespace FanDesk
             {
                 Directory.CreateDirectory(userRuntimeDir);
                 File.WriteAllText(userPortPath, BuildPortFileContent(), new UTF8Encoding(false));
+                if (executablePath.Length > 0)
+                {
+                    File.WriteAllText(userInstallPathFile, executablePath, new UTF8Encoding(false));
+                }
             }
             catch (Exception ex)
             {
@@ -2377,6 +2421,7 @@ namespace FanDesk
 
         private static void DeletePortFile()
         {
+            // install.path 保留不删：退出服务后 AI Toolbox 插件仍可据此重新启动 FanDesk.exe。
             DeletePortFileAt(portPath);
             DeletePortFileAt(userPortPath);
         }
@@ -5118,6 +5163,7 @@ echo ""END=1""
             public string activeMode;
             public string theme;
             public string localHostName = "本机";
+            public string executablePath = "";
             public bool failSafeTriggered;
             public string failSafeReason;
             public List<AlertInfo> alerts;

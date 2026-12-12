@@ -243,7 +243,7 @@ aitoolbox plugin reload fandesk-monitor
 
 安装后主顶栏出现 FanDesk Tab。`FanDesk.exe` 启动时会自动把端口与令牌写入用户级发现文件 `~/.fandesk/runtime.port`，插件在 `package.json` 中通过 `aiToolbox.fsRoots` 声明了对 `~/.fandesk` 的只读需求，因此首次打开时页面顶部会显示紧凑的连接提示条：点击「一键授权连接」即可由 AI Toolbox 记录授权并自动连接；也可以在 AI Toolbox 插件中心的「目录权限」中批准该项。若 `~/.fandesk` 尚未创建，请先启动一次 `FanDesk.exe`。顶部栏的文件夹按钮保留，可随时手动选择 FanDesk 安装目录。
 
-插件同时声明了 `process:spawn` 权限。在支持该能力的 AI Toolbox 版本中，若后台服务未运行，面板横幅会直接提供「启动服务」：首次点击需在原生选择框中选择 `FanDesk.exe`，并在 AI Toolbox 的启动确认弹窗与 Windows UAC 中允许；确认后插件以 `FanDesk.exe --silent --no-tray` 拉起后台服务并自动等待连接。点击「退出服务」后，同一横幅会提供「重新启动服务」入口；不支持 `aiToolbox.process` 的旧版宿主则保持「重新检测 / 手动选目录」流程。
+插件同时声明了 `process:spawn` 权限。在支持该能力的 AI Toolbox 版本中，若后台服务未运行，面板横幅会直接提供「启动服务」。`FanDesk.exe` 每次启动都会把自身完整路径写入 `~/.fandesk/install.path`（退出时保留），插件优先读取该文件，并把路径自动保存到 FanDesk 插件「配置选项」的 `executablePath` 字段；因此只有从未启动过 `FanDesk.exe`、且「配置选项」中也没有 `executablePath` 时，才需要第一次手动选择 `FanDesk.exe`。之后无论是「启动服务」还是退出后的「重新启动服务」，都会直接复用已记住的路径，不再弹出选择框；也可以随时在插件中心打开 FanDesk 的「配置选项」手动修改 `executablePath`。首次启动仍需在 AI Toolbox 的启动确认弹窗与 Windows UAC 中允许，插件以 `FanDesk.exe --silent --no-tray` 拉起后台服务并自动等待连接；不支持 `aiToolbox.process` 的旧版宿主则保持「重新检测 / 手动选目录」流程。
 
 原生托盘菜单与 AI Toolbox 托盘菜单均支持 BIOS 默认、静音、均衡、强冷散热与「我的预设」五种模式切换；「我的预设」在保存过自定义转速前保持禁用。
 

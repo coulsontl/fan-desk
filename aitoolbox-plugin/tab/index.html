@@ -2866,6 +2866,7 @@ input {
     connectionAttemptSeq: 0,
     conn: { port: 0, token: '' },
     grantId: '',
+    ignoredExecutablePath: '',
     traySignature: null,
     fanCards: new Map(),
     alertHtml: null,
@@ -3093,6 +3094,90 @@ input {
     } catch (error) {
       /* 存储不可用时忽略 */
     }
+  }
+
+  function normalizeExecutablePath(value) {
+    return String(value == null ? '' : value).trim().replace(/^\\\\\?\\/, '');
+  }
+
+  async function readPluginOptions() {
+    try {
+      if (window.aiToolbox && window.aiToolbox.options &&
+          typeof window.aiToolbox.options.get === 'function') {
+        const options = await window.aiToolbox.options.get();
+        if (options && typeof options === 'object' && !Array.isArray(options)) {
+          return options;
+        }
+      }
+    } catch (error) {
+      /* 读取插件「配置选项」失败时按空对象处理 */
+    }
+    return {};
+  }
+
+  async function saveExecutablePathToOptions(exePath) {
+    const normalizedPath = normalizeExecutablePath(exePath);
+    if (!normalizedPath) return;
+    try {
+      if (!window.aiToolbox || !window.aiToolbox.options ||
+          typeof window.aiToolbox.options.set !== 'function') return;
+      const options = await readPluginOptions();
+      if (String(options.executablePath || '').trim() === normalizedPath) return;
+      await window.aiToolbox.options.set(
+        Object.assign({}, options, { executablePath: normalizedPath })
+      );
+    } catch (error) {
+      /* 保存插件「配置选项」失败不阻断启动流程 */
+    }
+  }
+
+  async function clearExecutablePathOption() {
+    try {
+      if (!window.aiToolbox || !window.aiToolbox.options ||
+          typeof window.aiToolbox.options.set !== 'function') return;
+      const options = await readPluginOptions();
+      await window.aiToolbox.options.set(Object.assign({}, options, { executablePath: '' }));
+    } catch (error) {
+      /* 清空插件「配置选项」失败不阻断错误提示 */
+    }
+  }
+
+  async function readInstalledExecutablePath() {
+    try {
+      if (!window.aiToolbox || !window.aiToolbox.fs ||
+          typeof window.aiToolbox.fs.listGrants !== 'function' ||
+          typeof window.aiToolbox.fs.readText !== 'function') return '';
+
+      const grants = await window.aiToolbox.fs.listGrants();
+      const dirGrants = (Array.isArray(grants) ? grants : [])
+        .filter((grant) => grant && grant.id && grant.kind === 'dir');
+      if (dirGrants.length === 0) return '';
+
+      const orderedGrants = [];
+      const declaredGrant = dirGrants.find((grant) => grant.declaredId === DECLARED_RUNTIME_ROOT_ID);
+      if (declaredGrant) orderedGrants.push(declaredGrant);
+      dirGrants.forEach((grant) => {
+        if (!declaredGrant || grant.id !== declaredGrant.id) orderedGrants.push(grant);
+      });
+
+      for (const grant of orderedGrants) {
+        try {
+          const result = await window.aiToolbox.fs.readText(grant.id, 'install.path');
+          const lines = String(result && result.content || '').split(/\r?\n/);
+          for (const line of lines) {
+            const candidate = normalizeExecutablePath(line);
+            if (candidate && candidate !== state.ignoredExecutablePath) {
+              return candidate;
+            }
+          }
+        } catch (error) {
+          /* 该授权下没有 install.path，继续尝试其他授权 */
+        }
+      }
+    } catch (error) {
+      /* 读取 install.path 失败时按未找到处理 */
+    }
+    return '';
   }
 
   function hasProcessLaunchSupport() {
@@ -3447,6 +3532,18 @@ input {
   }
 
   async function resolveFanDeskExecutable() {
+    // 1. 插件「配置选项」中记住的 FanDesk.exe 完整路径。
+    const pluginOptions = await readPluginOptions();
+    const configuredPath = normalizeExecutablePath(pluginOptions.executablePath);
+    if (configuredPath) return { path: configuredPath };
+
+    // 2. FanDesk.exe 启动时写入的 ~/.fandesk/install.path。
+    const installedPath = await readInstalledExecutablePath();
+    if (installedPath) {
+      await saveExecutablePathToOptions(installedPath);
+      return { path: installedPath };
+    }
+
     let grants = [];
     try {
       grants = await window.aiToolbox.fs.listGrants();
@@ -3459,12 +3556,20 @@ input {
 
     const resolveFromGrant = async (grant) => {
       if (grant.kind === 'file') {
+        const grantPath = normalizeExecutablePath(grant.path);
+        if (/fandesk\.exe$/i.test(grantPath)) {
+          await saveExecutablePathToOptions(grantPath);
+        }
         return { grantId: grant.id, relPath: '' };
       }
       if (grant.kind === 'dir') {
         try {
           const info = await window.aiToolbox.fs.stat(grant.id, FAN_DESK_EXE_NAME);
           if (info && info.exists && !info.isDir) {
+            const grantRoot = String(grant.path || '').trim().replace(/[\\/]+$/, '');
+            if (grantRoot) {
+              await saveExecutablePathToOptions(grantRoot + '\\' + FAN_DESK_EXE_NAME);
+            }
             return { grantId: grant.id, relPath: FAN_DESK_EXE_NAME };
           }
         } catch (error) {
@@ -3474,7 +3579,7 @@ input {
       return null;
     };
 
-    // 1. 上次记住的 FanDesk.exe 授权仍然有效时直接复用。
+    // 3. 上次记住的 FanDesk.exe 授权仍然有效时直接复用。
     const storedGrant = validGrants.find((grant) => grant.id === storedGrantId);
     if (storedGrant) {
       const target = await resolveFromGrant(storedGrant);
@@ -3483,7 +3588,7 @@ input {
 
     const otherGrants = validGrants.filter((grant) => grant.id !== storedGrantId);
 
-    // 2. 其他目录授权中查找 FanDesk.exe（跳过只读的运行目录 ~/.fandesk）。
+    // 4. 其他目录授权中查找 FanDesk.exe（跳过只读的运行目录 ~/.fandesk）。
     for (const grant of otherGrants) {
       if (grant.kind !== 'dir' || grant.declaredId === DECLARED_RUNTIME_ROOT_ID) continue;
       const target = await resolveFromGrant(grant);
@@ -3493,14 +3598,15 @@ input {
       }
     }
 
-    // 3. 已单独授权的文件 grant，路径需以 FanDesk.exe 结尾。
+    // 5. 已单独授权的文件 grant，路径需以 FanDesk.exe 结尾。
     for (const grant of otherGrants) {
       if (grant.kind !== 'file' || !/fandesk\.exe$/i.test(String(grant.path || ''))) continue;
       await storageSet(EXE_GRANT_STORAGE_KEY, grant.id);
+      await saveExecutablePathToOptions(grant.path);
       return { grantId: grant.id, relPath: '' };
     }
 
-    // 4. 仍未找到时让用户选择一次 FanDesk.exe；取消选择则直接结束。
+    // 6. 仍未找到时让用户选择一次 FanDesk.exe；取消选择则直接结束。
     if (!window.aiToolbox.fs || typeof window.aiToolbox.fs.pickFile !== 'function') return null;
     let picked;
     try {
@@ -3515,6 +3621,11 @@ input {
     }
     if (!picked || !picked.id) return null;
     await storageSet(EXE_GRANT_STORAGE_KEY, picked.id);
+    const pickedPath = normalizeExecutablePath(picked.path);
+    if (pickedPath) {
+      state.ignoredExecutablePath = '';
+      await saveExecutablePathToOptions(pickedPath);
+    }
     return { grantId: picked.id, relPath: '' };
   }
 
@@ -3532,12 +3643,20 @@ input {
 
       showBanner('launching');
       try {
-        await window.aiToolbox.process.launch({
-          grantId: target.grantId,
-          relPath: target.relPath,
-          args: LAUNCH_ARGS.slice(),
-          reason: '启动本机 FanDesk 硬件监控与风扇控制后台服务'
-        });
+        if (target.path) {
+          await window.aiToolbox.process.launch({
+            path: target.path,
+            args: LAUNCH_ARGS.slice(),
+            reason: '启动本机 FanDesk 硬件监控与风扇控制后台服务'
+          });
+        } else {
+          await window.aiToolbox.process.launch({
+            grantId: target.grantId,
+            relPath: target.relPath,
+            args: LAUNCH_ARGS.slice(),
+            reason: '启动本机 FanDesk 硬件监控与风扇控制后台服务'
+          });
+        }
       } catch (error) {
         const message = humanizeError(error, '启动 FanDesk 服务失败');
         const lowerMessage = message.toLowerCase();
@@ -3547,9 +3666,16 @@ input {
           return;
         }
         if (/has no grant|does not exist|no longer|not a file|not a folder|failed to read|unknown grant/i.test(message)) {
-          await storageSet(EXE_GRANT_STORAGE_KEY, '');
-          showBanner('offline', 'FanDesk.exe 授权可能已失效，请重新点击「启动服务」并重新选择文件。');
-          showToast('FanDesk.exe 授权已失效，请重新选择文件', 'warn');
+          if (target.path) {
+            state.ignoredExecutablePath = target.path;
+            await clearExecutablePathOption();
+            showBanner('offline', '记住的 FanDesk.exe 路径可能已失效，请在插件「配置选项」中修改 executablePath，或重新点击「启动服务」选择文件。');
+            showToast('FanDesk.exe 路径已失效，请重新选择文件', 'warn');
+          } else {
+            await storageSet(EXE_GRANT_STORAGE_KEY, '');
+            showBanner('offline', 'FanDesk.exe 授权可能已失效，请重新点击「启动服务」并重新选择文件。');
+            showToast('FanDesk.exe 授权已失效，请重新选择文件', 'warn');
+          }
           return;
         }
         showBanner('offline', message);
@@ -3787,6 +3913,11 @@ input {
     updateUpdatedText();
     updateActionAvailability();
     updateTrayShortcuts();
+
+    const statusExecutablePath = normalizeExecutablePath(status && status.executablePath);
+    if (statusExecutablePath) {
+      void saveExecutablePathToOptions(statusExecutablePath);
+    }
   }
 
   function getRemoteHosts() {
