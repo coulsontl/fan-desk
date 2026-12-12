@@ -98,6 +98,10 @@ namespace FanDesk
         private static readonly object remoteCacheTableLock = new object();
         private static readonly Dictionary<string, RemoteCacheEntry> remoteCacheEntries = new Dictionary<string, RemoteCacheEntry>(StringComparer.OrdinalIgnoreCase);
 
+        private const string AutoStartTaskName = "FanDeskAutoStart";
+        private static readonly object autoStartLock = new object();
+        private static AutoStartInfo cachedAutoStart = new AutoStartInfo();
+
         [STAThread]
         private static void Main(string[] args)
         {
@@ -150,6 +154,7 @@ namespace FanDesk
                 LoadConfig();
                 InitializeHardware();
                 apiToken = GenerateApiToken();
+                RefreshAutoStartCache();
                 StartHttpServer();
                 WritePortFile();
                 if (!noTray)
@@ -2250,6 +2255,15 @@ namespace FanDesk
             payload.remoteHosts = remoteHosts;
             payload.localHostName = localHostName;
             payload.executablePath = executablePath;
+
+            // 采样热路径只读取缓存，避免每 1.5 秒调用一次 Task Scheduler COM。
+            AutoStartInfo autoStartCopy = new AutoStartInfo();
+            lock (autoStartLock)
+            {
+                autoStartCopy.enabled = cachedAutoStart.enabled;
+                autoStartCopy.noTray = cachedAutoStart.noTray;
+            }
+            payload.autoStart = autoStartCopy;
             return payload;
         }
 
@@ -2391,6 +2405,243 @@ namespace FanDesk
             }
 
             return "";
+        }
+
+        private static void RefreshAutoStartCache()
+        {
+            AutoStartInfo info;
+            try
+            {
+                info = QueryAutoStartInfo();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+                info = new AutoStartInfo();
+            }
+
+            lock (autoStartLock)
+            {
+                cachedAutoStart = info;
+            }
+        }
+
+        private static AutoStartInfo QueryAutoStartInfo()
+        {
+            AutoStartInfo info = new AutoStartInfo();
+            object service = null;
+            object folder = null;
+            object task = null;
+            object definition = null;
+            object actions = null;
+            object action = null;
+            try
+            {
+                Type serviceType = Type.GetTypeFromProgID("Schedule.Service");
+                if (serviceType == null)
+                {
+                    return info;
+                }
+
+                service = Activator.CreateInstance(serviceType);
+                ComCall(service, "Connect", Type.Missing, Type.Missing, Type.Missing, Type.Missing);
+                folder = ComCall(service, "GetFolder", "\\");
+
+                try
+                {
+                    task = ComCall(folder, "GetTask", AutoStartTaskName);
+                }
+                catch (FileNotFoundException)
+                {
+                    return info;
+                }
+                catch (COMException ex)
+                {
+                    if (ex.ErrorCode == unchecked((int)0x80070002))
+                    {
+                        return info;
+                    }
+                    throw;
+                }
+
+                info.enabled = true;
+                definition = ComGet(task, "Definition");
+                actions = ComGet(definition, "Actions");
+                int actionCount = Convert.ToInt32(ComGet(actions, "Count"), CultureInfo.InvariantCulture);
+                if (actionCount > 0)
+                {
+                    action = ComGet(actions, "Item", 1);
+                    string arguments = Convert.ToString(ComGet(action, "Arguments"), CultureInfo.InvariantCulture);
+                    info.noTray = arguments != null &&
+                        arguments.IndexOf("--no-tray", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+
+                return info;
+            }
+            finally
+            {
+                ReleaseCom(action);
+                ReleaseCom(actions);
+                ReleaseCom(definition);
+                ReleaseCom(task);
+                ReleaseCom(folder);
+                ReleaseCom(service);
+            }
+        }
+
+        private static void SetAutoStart(bool enable, bool noTray)
+        {
+            lock (autoStartLock)
+            {
+                object service = null;
+                object folder = null;
+                object definition = null;
+                object registrationInfo = null;
+                object principal = null;
+                object settings = null;
+                object triggers = null;
+                object trigger = null;
+                object actions = null;
+                object action = null;
+                try
+                {
+                    Type serviceType = Type.GetTypeFromProgID("Schedule.Service");
+                    if (serviceType == null)
+                    {
+                        throw new InvalidOperationException("当前系统不支持计划任务服务（Schedule.Service）。");
+                    }
+
+                    service = Activator.CreateInstance(serviceType);
+                    ComCall(service, "Connect", Type.Missing, Type.Missing, Type.Missing, Type.Missing);
+                    folder = ComCall(service, "GetFolder", "\\");
+
+                    if (!enable)
+                    {
+                        try
+                        {
+                            ComCall(folder, "DeleteTask", AutoStartTaskName, 0);
+                        }
+                        catch (FileNotFoundException)
+                        {
+                            // 任务已经不存在，按关闭成功处理。
+                        }
+                        catch (COMException ex)
+                        {
+                            if (ex.ErrorCode != unchecked((int)0x80070002))
+                            {
+                                throw;
+                            }
+                        }
+
+                        cachedAutoStart = new AutoStartInfo();
+                        return;
+                    }
+
+                    if (string.IsNullOrEmpty(executablePath) || !File.Exists(executablePath))
+                    {
+                        throw new FileNotFoundException("未找到 FanDesk.exe，请先完成编译并确认程序路径。");
+                    }
+
+                    string currentUser = WindowsIdentity.GetCurrent().Name;
+                    definition = ComCall(service, "NewTask", 0);
+
+                    registrationInfo = ComGet(definition, "RegistrationInfo");
+                    ComSet(registrationInfo, "Description", "FanDesk 登录时静默启动（最高权限，免 UAC）");
+
+                    principal = ComGet(definition, "Principal");
+                    ComSet(principal, "UserId", currentUser);
+                    ComSet(principal, "LogonType", 3);
+                    ComSet(principal, "RunLevel", 1);
+
+                    settings = ComGet(definition, "Settings");
+                    ComSet(settings, "DisallowStartIfOnBatteries", false);
+                    ComSet(settings, "StopIfGoingOnBatteries", false);
+                    ComSet(settings, "StartWhenAvailable", true);
+                    ComSet(settings, "ExecutionTimeLimit", "PT0S");
+                    ComSet(settings, "MultipleInstances", 2);
+
+                    triggers = ComGet(definition, "Triggers");
+                    trigger = ComCall(triggers, "Create", 9);
+                    ComSet(trigger, "UserId", currentUser);
+
+                    actions = ComGet(definition, "Actions");
+                    action = ComCall(actions, "Create", 0);
+                    ComSet(action, "Path", executablePath);
+                    ComSet(action, "Arguments", noTray ? "--silent --no-tray" : "--silent");
+                    ComSet(action, "WorkingDirectory", appDir);
+
+                    ComCall(folder, "RegisterTaskDefinition",
+                        AutoStartTaskName, definition, 6, Type.Missing, Type.Missing, 3, Type.Missing);
+                }
+                finally
+                {
+                    ReleaseCom(action);
+                    ReleaseCom(actions);
+                    ReleaseCom(trigger);
+                    ReleaseCom(triggers);
+                    ReleaseCom(settings);
+                    ReleaseCom(principal);
+                    ReleaseCom(registrationInfo);
+                    ReleaseCom(definition);
+                    ReleaseCom(folder);
+                    ReleaseCom(service);
+                }
+
+                RefreshAutoStartCache();
+            }
+        }
+
+        private static object InvokeCom(object comObject, string memberName, BindingFlags bindingFlags, object[] args)
+        {
+            Type comType = comObject.GetType();
+            try
+            {
+                return comType.InvokeMember(memberName, bindingFlags, null, comObject, args ?? new object[0]);
+            }
+            catch (TargetInvocationException ex)
+            {
+                // 晚绑定调用会把 COM 异常包在 TargetInvocationException 里，
+                // 这里拆掉外层，便于上层按 FileNotFoundException / COMException 判断。
+                if (ex.InnerException != null)
+                {
+                    throw ex.InnerException;
+                }
+                throw;
+            }
+        }
+
+        private static object ComGet(object comObject, string memberName, params object[] indexArgs)
+        {
+            return InvokeCom(comObject, memberName, BindingFlags.GetProperty, indexArgs);
+        }
+
+        private static void ComSet(object comObject, string memberName, object value)
+        {
+            InvokeCom(comObject, memberName, BindingFlags.SetProperty, new object[] { value });
+        }
+
+        private static object ComCall(object comObject, string memberName, params object[] args)
+        {
+            return InvokeCom(comObject, memberName, BindingFlags.InvokeMethod, args);
+        }
+
+        private static void ReleaseCom(object comObject)
+        {
+            if (comObject == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (Marshal.IsComObject(comObject))
+                {
+                    Marshal.ReleaseComObject(comObject);
+                }
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private static void WritePortFile()
@@ -3752,6 +4003,7 @@ echo ""END=1""
             bool requiresJsonBody = string.Equals(path, "/api/mode", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(path, "/api/fan", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(path, "/api/theme", StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(path, "/api/autostart", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(path, "/api/preset/save", StringComparison.OrdinalIgnoreCase);
             if (requiresJsonBody && !HasJsonContentType(context.Request))
             {
@@ -3793,6 +4045,11 @@ echo ""END=1""
             if (string.Equals(path, "/api/theme", StringComparison.OrdinalIgnoreCase))
             {
                 HandleTheme(context);
+                return;
+            }
+            if (string.Equals(path, "/api/autostart", StringComparison.OrdinalIgnoreCase))
+            {
+                HandleAutoStart(context);
                 return;
             }
             if (string.Equals(path, "/api/show", StringComparison.OrdinalIgnoreCase))
@@ -3942,6 +4199,50 @@ echo ""END=1""
             result["ok"] = true;
             result["theme"] = normalized;
             WriteJson(context, 200, result);
+        }
+
+        private static void HandleAutoStart(HttpListenerContext context)
+        {
+            Dictionary<string, object> data = ReadJsonBody(context);
+            if (data == null)
+            {
+                WriteJson(context, 400, CreateError("请求内容不是有效的 JSON。"));
+                return;
+            }
+
+            object enabledValue;
+            if (!data.TryGetValue("enabled", out enabledValue) || !(enabledValue is bool))
+            {
+                WriteJson(context, 400, CreateError("缺少布尔字段 enabled"));
+                return;
+            }
+
+            bool enabled = (bool)enabledValue;
+            bool noTray = false;
+            object noTrayValue;
+            if (data.TryGetValue("noTray", out noTrayValue) && noTrayValue is bool)
+            {
+                noTray = (bool)noTrayValue;
+            }
+
+            try
+            {
+                SetAutoStart(enabled, noTray);
+            }
+            catch (Exception ex)
+            {
+                WriteJson(context, 500, CreateError("切换开机自启失败：" + ex.Message));
+                return;
+            }
+
+            StatusPayload payload = BuildStatusPayload();
+            if (payload == null)
+            {
+                WriteJson(context, 503, CreateError("硬件监控正在初始化，请稍后重试。"));
+                return;
+            }
+
+            WriteJson(context, 200, payload);
         }
 
         private static Dictionary<string, object> ReadJsonBody(HttpListenerContext context)
@@ -5157,6 +5458,7 @@ echo ""END=1""
         {
             public string appName = AppName;
             public string version = AppVersion;
+            public bool ok = true;
             public string timestamp;
             public bool isAdmin;
             public bool pawnIoInstalled;
@@ -5171,6 +5473,13 @@ echo ""END=1""
             public List<FanInfo> fans;
             public Dictionary<string, object> presets;
             public List<RemoteHostConfig> remoteHosts = new List<RemoteHostConfig>();
+            public AutoStartInfo autoStart = new AutoStartInfo();
+        }
+
+        private sealed class AutoStartInfo
+        {
+            public bool enabled;
+            public bool noTray;
         }
 
         private sealed class AlertInfo

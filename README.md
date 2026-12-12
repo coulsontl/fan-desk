@@ -158,6 +158,7 @@ FanDesk.exe --silent --no-tray
 | POST | `/api/mode` | `{"mode":"default\|silent\|balanced\|cooling\|custom"}` |
 | POST | `/api/fan` | `{"controlId":"...","action":"set\|stop\|default","percent":50}` |
 | POST | `/api/preset/save` | 把当前软件控制值保存为「我的预设」 |
+| POST | `/api/autostart` | `{"enabled":true,"noTray":false}` 开启或关闭免 UAC 开机自启；`noTray` 缺省为 `false` |
 | POST | `/api/theme` | `{"theme":"light"}` 或 `{"theme":"dark"}` |
 | POST | `/api/show` | 打开面板 |
 | POST | `/api/exit` | 恢复默认并退出程序 |
@@ -222,7 +223,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Enable 
 powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Disable
 ```
 
-`-NoTray` 为可选开关：开启时计划任务实际启动参数为 `--silent --no-tray`，否则保持 `--silent`；脚本会回显实际启动参数。也可以双击 `切换开机自启.cmd` 交互式切换（默认使用 `--silent`）。创建桌面快捷方式：
+`-NoTray` 为可选开关：开启时计划任务实际启动参数为 `--silent --no-tray`，否则保持 `--silent`；脚本会回显实际启动参数。也可以双击 `切换开机自启.cmd` 交互式切换（默认使用 `--silent`）。
+
+面板顶部操作栏也支持免 UAC 一键开启 / 关闭开机自启：桌面版默认写入 `--silent`（保留托盘），AI Toolbox 插件版默认写入 `--silent --no-tray`（无托盘后台）。该操作通过 `/api/autostart` 直接创建或删除 `FanDeskAutoStart` 计划任务，无需再打开 PowerShell 脚本。
+
+创建桌面快捷方式：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\Create-Shortcut.ps1
@@ -253,7 +258,7 @@ aitoolbox plugin reload fandesk-monitor
 powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Enable -NoTray
 ```
 
-该计划任务以 `FanDesk.exe --silent --no-tray` 启动：不弹窗口、不创建托盘图标，FanDesk 的顶栏 Tab 与 AI Toolbox 托盘菜单成为唯一入口。
+该计划任务以 `FanDesk.exe --silent --no-tray` 启动：不弹窗口、不创建托盘图标，FanDesk 的顶栏 Tab 与 AI Toolbox 托盘菜单成为唯一入口。插件面板顶部的「开机自启」按钮同样以 `--silent --no-tray` 一键开启或关闭该项计划任务。
 
 插件只通过 `aiToolbox.net.fetch` 访问 `127.0.0.1` 上的 FanDesk API，并且只读取已授权目录中的 `runtime.port`（优先使用 `~/.fandesk` 发现文件）。若 FanDesk 重启导致 Token 变化，插件会重读 `runtime.port` 并自动重试一次；页面切到后台时会暂停本机与远端轮询，切回前台立即刷新。
 
