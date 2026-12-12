@@ -1276,18 +1276,166 @@ namespace FanDesk
             {
                 ISensor temperatureSensor = FindSensor(hardware, SensorType.Temperature, "Temperature");
                 double? temperature = SensorValue(temperatureSensor);
-                if (temperature.HasValue)
+                double? freeGb;
+                double? totalGb;
+                double? usedPct;
+                ReadStorageCapacity(hardware, out freeGb, out totalGb, out usedPct);
+                if (!temperature.HasValue && !totalGb.HasValue)
                 {
-                    StorageInfo storage = new StorageInfo();
-                    storage.name = hardware.Name;
-                    storage.tempC = Round1(temperature);
-                    info.storages.Add(storage);
+                    continue;
                 }
+
+                StorageInfo storage = new StorageInfo();
+                storage.name = hardware.Name;
+                storage.tempC = Round1(temperature);
+                storage.freeGb = freeGb;
+                storage.totalGb = totalGb;
+                storage.usedPct = usedPct;
+                info.storages.Add(storage);
             }
 
             info.volumes = BuildLocalVolumes();
 
             return info;
+        }
+
+        private static void ReadStorageCapacity(IHardware hardware, out double? freeGb, out double? totalGb, out double? usedPct)
+        {
+            freeGb = null;
+            totalGb = null;
+            usedPct = null;
+
+            try
+            {
+                PropertyInfo storageProperty = hardware.GetType().GetProperty("Storage", BindingFlags.Public | BindingFlags.Instance);
+                if (storageProperty == null)
+                {
+                    return;
+                }
+
+                object storage = storageProperty.GetValue(hardware, null);
+                if (storage == null)
+                {
+                    return;
+                }
+
+                double totalBytes = 0;
+                double freeBytes = 0;
+                bool hasDriveCapacity = false;
+
+                PropertyInfo partitionsProperty = storage.GetType().GetProperty("Partitions", BindingFlags.Public | BindingFlags.Instance);
+                if (partitionsProperty != null)
+                {
+                    IEnumerable partitions = partitionsProperty.GetValue(storage, null) as IEnumerable;
+                    if (partitions != null)
+                    {
+                        foreach (object partition in partitions)
+                        {
+                            if (partition == null)
+                            {
+                                continue;
+                            }
+
+                            PropertyInfo letterProperty = partition.GetType().GetProperty("DriveLetter", BindingFlags.Public | BindingFlags.Instance);
+                            if (letterProperty == null)
+                            {
+                                continue;
+                            }
+
+                            object letterValue = letterProperty.GetValue(partition, null);
+                            if (!(letterValue is char))
+                            {
+                                continue;
+                            }
+
+                            char letter = (char)letterValue;
+                            if (letter < 'A' || letter > 'Z')
+                            {
+                                continue;
+                            }
+
+                            try
+                            {
+                                DriveInfo drive = new DriveInfo(letter.ToString() + ":\\");
+                                if (!drive.IsReady)
+                                {
+                                    continue;
+                                }
+
+                                long driveTotal = drive.TotalSize;
+                                long driveFree = drive.AvailableFreeSpace;
+                                if (driveTotal <= 0 || driveFree < 0)
+                                {
+                                    continue;
+                                }
+
+                                totalBytes += driveTotal;
+                                freeBytes += driveFree;
+                                hasDriveCapacity = true;
+                            }
+                            catch (Exception ex)
+                            {
+                                Debug.WriteLine(ex.ToString());
+                            }
+                        }
+                    }
+                }
+
+                if (!hasDriveCapacity)
+                {
+                    PropertyInfo totalProperty = storage.GetType().GetProperty("TotalSize", BindingFlags.Public | BindingFlags.Instance);
+                    PropertyInfo freeProperty = storage.GetType().GetProperty("TotalFreeSize", BindingFlags.Public | BindingFlags.Instance);
+                    double fallbackTotal = ToDouble(totalProperty == null ? null : totalProperty.GetValue(storage, null));
+                    double fallbackFree = ToDouble(freeProperty == null ? null : freeProperty.GetValue(storage, null));
+                    if (fallbackTotal > 0)
+                    {
+                        totalBytes = fallbackTotal;
+                        freeBytes = fallbackFree > 0 ? fallbackFree : 0;
+                    }
+                }
+
+                if (totalBytes <= 0)
+                {
+                    return;
+                }
+
+                const double bytesPerGb = 1073741824.0;
+                double totalValue = Math.Round(totalBytes / bytesPerGb, 1, MidpointRounding.AwayFromZero);
+                double freeValue = Math.Round(freeBytes / bytesPerGb, 1, MidpointRounding.AwayFromZero);
+                if (freeValue < 0)
+                {
+                    freeValue = 0;
+                }
+                if (freeValue > totalValue)
+                {
+                    freeValue = totalValue;
+                }
+
+                totalGb = totalValue;
+                freeGb = freeValue;
+                usedPct = Math.Round(Math.Max(0.0, Math.Min(100.0, (1.0 - freeBytes / totalBytes) * 100.0)), 1, MidpointRounding.AwayFromZero);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+            }
+        }
+
+        private static double ToDouble(object value)
+        {
+            if (value == null)
+            {
+                return 0;
+            }
+
+            try
+            {
+                return Convert.ToDouble(value, CultureInfo.InvariantCulture);
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
         }
 
         private static List<VolumeInfo> BuildLocalVolumes()
@@ -2662,10 +2810,16 @@ namespace FanDesk
                 }
                 else if (string.Equals(key, "DISK", StringComparison.Ordinal))
                 {
-                    int diskSeparator = value.LastIndexOf('|');
-                    if (diskSeparator > 0)
+                    int firstSeparator = value.IndexOf('|');
+                    int lastSeparator = value.LastIndexOf('|');
+                    if (firstSeparator > 0 && lastSeparator > firstSeparator)
                     {
-                        diskRows.Add(new string[] { value.Substring(0, diskSeparator), value.Substring(diskSeparator + 1) });
+                        diskRows.Add(new string[]
+                        {
+                            value.Substring(0, firstSeparator),
+                            value.Substring(firstSeparator + 1, lastSeparator - firstSeparator - 1),
+                            value.Substring(lastSeparator + 1)
+                        });
                     }
                 }
                 else if (string.Equals(key, "VOL", StringComparison.Ordinal))
@@ -2681,7 +2835,7 @@ namespace FanDesk
             payload.system.cpuPct = CalculateRemoteCpuPct(cpuStat1, cpuStat2, payload.system.load1, payload.system.cores);
             payload.memory = BuildRemoteMemory(memValue);
             payload.temps = BuildRemoteTemps(thermalRows, hwmonTempRows);
-            payload.storages = BuildRemoteStorages(diskRows);
+            payload.storages = BuildRemoteStorages(diskRows, volumeRows);
             payload.volumes = BuildRemoteVolumes(volumeRows);
             payload.fans = BuildRemoteFans(fanRows);
             payload.alerts = BuildRemoteAlerts(payload);
@@ -3008,36 +3162,169 @@ namespace FanDesk
                    lower.IndexOf("superio") >= 0;
         }
 
-        private static List<RemoteStorageInfo> BuildRemoteStorages(List<string[]> diskRows)
+        private static List<RemoteStorageInfo> BuildRemoteStorages(List<string[]> diskRows, List<string[]> volumeRows)
         {
             List<RemoteStorageInfo> storages = new List<RemoteStorageInfo>();
+            Dictionary<string, RemoteStorageInfo> storageByDevice = new Dictionary<string, RemoteStorageInfo>(StringComparer.OrdinalIgnoreCase);
+
             foreach (string[] row in diskRows)
             {
-                if (row.Length < 2)
+                if (row.Length < 3)
                 {
                     continue;
                 }
 
+                string device = GetBaseBlockDevice(row[0]);
+                string model = row[1].Trim();
                 int temperature;
-                if (!int.TryParse(row[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out temperature))
-                {
-                    continue;
-                }
-                if (temperature <= 0 || temperature >= 120)
-                {
-                    continue;
-                }
+                bool hasTemperature =
+                    int.TryParse(row[2].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out temperature) &&
+                    temperature > 0 && temperature < 120;
 
                 RemoteStorageInfo storage = new RemoteStorageInfo();
-                storage.name = row[0].Trim();
-                if (storage.name.Length == 0)
+                storage.device = device;
+                storage.name = model.Length > 0 ? model : (device.Length > 0 ? device : "未知存储设备");
+                if (hasTemperature)
                 {
-                    storage.name = "未知存储设备";
+                    storage.tempC = temperature;
                 }
-                storage.tempC = temperature;
                 storages.Add(storage);
+                if (device.Length > 0)
+                {
+                    storageByDevice[device] = storage;
+                }
             }
-            return storages;
+
+            Dictionary<string, double> totalKbByDevice = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, double> freeKbByDevice = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, bool> seenFilesystems = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (string[] row in volumeRows)
+            {
+                if (row.Length < 5)
+                {
+                    continue;
+                }
+
+                string filesystem = row[1].Trim();
+                string normalizedFilesystem = StripSubvolumeSuffix(filesystem);
+                if (normalizedFilesystem.Length == 0 || seenFilesystems.ContainsKey(normalizedFilesystem))
+                {
+                    continue;
+                }
+
+                double totalKb;
+                double availableKb;
+                if (!double.TryParse(row[2], NumberStyles.Float, CultureInfo.InvariantCulture, out totalKb) ||
+                    !double.TryParse(row[4], NumberStyles.Float, CultureInfo.InvariantCulture, out availableKb))
+                {
+                    continue;
+                }
+                if (totalKb <= 0 || availableKb < 0)
+                {
+                    continue;
+                }
+
+                string device = GetBaseBlockDevice(filesystem);
+                if (device.Length == 0 || !storageByDevice.ContainsKey(device))
+                {
+                    continue;
+                }
+
+                seenFilesystems[normalizedFilesystem] = true;
+                double existingTotal;
+                double existingFree;
+                totalKbByDevice.TryGetValue(device, out existingTotal);
+                freeKbByDevice.TryGetValue(device, out existingFree);
+                totalKbByDevice[device] = existingTotal + totalKb;
+                freeKbByDevice[device] = existingFree + availableKb;
+            }
+
+            List<RemoteStorageInfo> result = new List<RemoteStorageInfo>();
+            foreach (RemoteStorageInfo storage in storages)
+            {
+                double totalKb;
+                if (storage.device.Length > 0 && totalKbByDevice.TryGetValue(storage.device, out totalKb) && totalKb > 0)
+                {
+                    double freeKb;
+                    freeKbByDevice.TryGetValue(storage.device, out freeKb);
+                    if (freeKb < 0)
+                    {
+                        freeKb = 0;
+                    }
+                    if (freeKb > totalKb)
+                    {
+                        freeKb = totalKb;
+                    }
+
+                    storage.totalGb = RoundRemoteGb(totalKb);
+                    storage.freeGb = RoundRemoteGb(freeKb);
+                    storage.usedPct = Math.Round(Math.Max(0.0, Math.Min(100.0, (1.0 - freeKb / totalKb) * 100.0)), 1, MidpointRounding.AwayFromZero);
+                }
+
+                if (storage.tempC.HasValue || storage.totalGb.HasValue)
+                {
+                    result.Add(storage);
+                }
+            }
+
+            return result;
+        }
+
+        private static string GetBaseBlockDevice(string filesystem)
+        {
+            if (string.IsNullOrEmpty(filesystem))
+            {
+                return "";
+            }
+
+            string path = StripSubvolumeSuffix(filesystem.Trim());
+            int slash = path.LastIndexOf('/');
+            string name = slash >= 0 ? path.Substring(slash + 1) : path;
+            if (name.Length == 0)
+            {
+                return "";
+            }
+
+            if (name.StartsWith("nvme", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("mmcblk", StringComparison.OrdinalIgnoreCase))
+            {
+                int partitionIndex = name.LastIndexOf('p');
+                if (partitionIndex > 0 && partitionIndex < name.Length - 1 && IsAllDigits(name, partitionIndex + 1))
+                {
+                    return name.Substring(0, partitionIndex);
+                }
+                return name;
+            }
+
+            int end = name.Length;
+            while (end > 0 && char.IsDigit(name[end - 1]))
+            {
+                end--;
+            }
+            return end > 0 ? name.Substring(0, end) : name;
+        }
+
+        private static string StripSubvolumeSuffix(string filesystem)
+        {
+            if (string.IsNullOrEmpty(filesystem))
+            {
+                return "";
+            }
+
+            int bracket = filesystem.IndexOf('[');
+            return bracket > 0 ? filesystem.Substring(0, bracket) : filesystem;
+        }
+
+        private static bool IsAllDigits(string value, int startIndex)
+        {
+            for (int i = startIndex; i < value.Length; i++)
+            {
+                if (!char.IsDigit(value[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         private static List<RemoteVolumeInfo> BuildRemoteVolumes(List<string[]> volumeRows)
@@ -3067,6 +3354,7 @@ namespace FanDesk
                 RemoteVolumeInfo volume = new RemoteVolumeInfo();
                 volume.mount = row[0];
                 volume.label = row[1];
+                volume.device = GetBaseBlockDevice(row[1]);
                 volume.totalGb = RoundRemoteGb(totalKb);
                 volume.usedGb = RoundRemoteGb(usedKb);
                 volume.freeGb = RoundRemoteGb(availableKb);
@@ -3295,7 +3583,7 @@ if command -v smartctl >/dev/null 2>&1; then
       temp=$(printf '%s\n' ""$attrs"" | grep 'Temperature:' | head -n1 | sed 's/.*Temperature:[[:space:]]*//' | awk '{print $1}')
     fi
     [ -z ""$temp"" ] && temp=0
-    echo ""DISK=$model|$temp""
+    echo ""DISK=${d##*/}|$model|$temp""
   done
 fi
 
@@ -4829,6 +5117,9 @@ echo ""END=1""
         {
             public string name = "";
             public double? tempC;
+            public double? freeGb;
+            public double? totalGb;
+            public double? usedPct;
         }
 
         private sealed class VolumeInfo
@@ -4927,13 +5218,18 @@ echo ""END=1""
         private sealed class RemoteStorageInfo
         {
             public string name = "";
+            public string device = "";
             public double? tempC;
+            public double? freeGb;
+            public double? totalGb;
+            public double? usedPct;
         }
 
         private sealed class RemoteVolumeInfo
         {
             public string mount = "";
             public string label = "";
+            public string device = "";
             public double totalGb;
             public double usedGb;
             public double freeGb;

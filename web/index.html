@@ -1151,11 +1151,34 @@ input {
   margin-top: 2px;
 }
 
+.storage-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .storage-row {
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 7px;
+}
+
+.storage-capacity {
+  padding-left: 13px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.storage-capacity.tone-warn {
+  color: var(--warn-ink);
+}
+
+.storage-capacity.tone-danger {
+  color: var(--danger-ink);
 }
 
 .storage-name {
@@ -1223,12 +1246,6 @@ input {
   min-width: 0;
 }
 
-.storage-section + .storage-section {
-  margin-top: 3px;
-  padding-top: 7px;
-  border-top: 1px dashed var(--border);
-}
-
 .storage-section-head {
   display: flex;
   align-items: baseline;
@@ -1247,87 +1264,6 @@ input {
   color: var(--text-3);
   font-size: 9.2px;
   white-space: nowrap;
-}
-
-.volume-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.volume-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.volume-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.volume-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-2);
-  font-size: 10.9px;
-  font-weight: 550;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.volume-name b {
-  color: var(--text-1);
-  font-weight: 650;
-}
-
-.volume-free {
-  flex: none;
-  color: var(--text-1);
-  font-size: 11.3px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.volume-row.tone-warn .volume-free {
-  color: var(--warn-ink);
-}
-
-.volume-row.tone-danger .volume-free {
-  color: var(--danger-ink);
-}
-
-.volume-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  color: var(--text-3);
-  font-size: 9.6px;
-  min-width: 0;
-}
-
-.volume-meta span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.volume-meter {
-  height: 3px;
-}
-
-.volume-row.tone-warn .volume-meter > span {
-  background: var(--warn);
-}
-
-.volume-row.tone-danger .volume-meter > span {
-  background: var(--danger);
 }
 
 /* ============================================================
@@ -1435,6 +1371,13 @@ input {
   min-width: 0;
 }
 
+.remote-storage-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .remote-temp-row,
 .remote-storage-row {
   display: flex;
@@ -1536,22 +1479,9 @@ input {
   margin-top: 3px;
 }
 
-.remote-storage-list {
-  padding-bottom: 6px;
-  margin-bottom: 6px;
-  border-bottom: 1px dashed var(--border);
-}
-
-.remote-storage-list.is-empty {
-  border-bottom: 0;
-  padding-bottom: 0;
-  margin-bottom: 0;
-}
-
 .remote-volume-item {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   min-width: 0;
 }
 
@@ -1571,26 +1501,12 @@ input {
   white-space: nowrap;
 }
 
-.remote-volume-sub {
-  color: var(--text-3);
-  font-size: 9.4px;
-  font-weight: 500;
-}
-
 .remote-volume-item.tone-warn .remote-volume-free {
   color: var(--warn-ink);
 }
 
 .remote-volume-item.tone-danger .remote-volume-free {
   color: var(--danger-ink);
-}
-
-.remote-volume-item.tone-warn .volume-meter > span {
-  background: var(--warn);
-}
-
-.remote-volume-item.tone-danger .volume-meter > span {
-  background: var(--danger);
 }
 
 /* ============================================================
@@ -2633,7 +2549,7 @@ input {
           <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-hard-drive"></use></svg></span>
           <div class="hw-titles">
             <div class="hw-title-row">
-              <span class="hw-title">存储与分区</span>
+              <span class="hw-title">固态硬盘</span>
               <span class="status-dot tone-muted" id="storageDot" title="硬盘温度状态"></span>
             </div>
             <div class="hw-name" id="storageSummary">正在读取…</div>
@@ -2645,15 +2561,6 @@ input {
             <span class="storage-section-meta">注意 60°C · 告警 70°C</span>
           </div>
           <div class="storage-list" id="storageList">
-            <div class="storage-empty">正在读取…</div>
-          </div>
-        </div>
-        <div class="storage-section">
-          <div class="storage-section-head">
-            <span class="storage-section-title">分区剩余空间</span>
-            <span class="storage-section-meta" id="volumeSummary"></span>
-          </div>
-          <div class="volume-list" id="volumeList">
             <div class="storage-empty">正在读取…</div>
           </div>
         </div>
@@ -2929,8 +2836,6 @@ input {
     dom.storageDot = document.getElementById('storageDot');
     dom.storageSummary = document.getElementById('storageSummary');
     dom.storageList = document.getElementById('storageList');
-    dom.volumeList = document.getElementById('volumeList');
-    dom.volumeSummary = document.getElementById('volumeSummary');
 
     dom.deviceSwitch = document.getElementById('deviceSwitch');
     dom.localView = document.getElementById('localView');
@@ -3633,7 +3538,7 @@ input {
 
     let diskTone = 'muted';
     if (storages.length === 0) {
-      dom.remoteDiskSummary.textContent = '未获取到硬盘温度';
+      dom.remoteDiskSummary.textContent = volumes.length > 0 ? `${volumes.length} 个挂载点` : '未获取到硬盘信息';
       dom.remoteStorageList.classList.add('is-empty');
       dom.remoteStorageList.innerHTML = '<div class="storage-empty">未获取到硬盘温度（可能缺少 smartctl 或权限）</div>';
     } else {
@@ -3645,33 +3550,42 @@ input {
         if (TONE_RANK[tone] > TONE_RANK[diskTone]) diskTone = tone;
         const label = storage.name || '存储设备';
         return `
-          <div class="remote-storage-row">
-            <span class="status-dot tone-${tone}" aria-hidden="true"></span>
-            <span class="remote-storage-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
-            <span class="remote-storage-temp tone-${tone}">${value === null ? '--' : `${formatNumber(value, 1)}°C`}</span>
+          <div class="remote-storage-item">
+            <div class="remote-storage-row">
+              <span class="status-dot tone-${tone}" aria-hidden="true"></span>
+              <span class="remote-storage-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+              <span class="remote-storage-temp tone-${tone}">${value === null ? '--' : `${formatNumber(value, 1)}°C`}</span>
+            </div>
+            ${storageCapacityMarkup(storage.freeGb, storage.totalGb)}
           </div>`;
       }).join('');
     }
 
-    if (volumes.length === 0) {
-      dom.remoteVolumeList.innerHTML = '<div class="storage-empty">未读取到磁盘分区</div>';
+    const storageDevices = new Set(storages
+      .map((storage) => String(storage.device || '').toLowerCase())
+      .filter(Boolean));
+    const extraVolumes = storages.length > 0
+      ? volumes.filter((volume) => {
+          const device = String(volume.device || '').toLowerCase();
+          return !device || !storageDevices.has(device);
+        })
+      : volumes;
+
+    if (extraVolumes.length === 0) {
+      dom.remoteVolumeList.innerHTML = '';
     } else {
-      dom.remoteVolumeList.innerHTML = volumes.map((volume) => {
+      dom.remoteVolumeList.innerHTML = extraVolumes.map((volume) => {
         const usedPct = numberOf(volume.usedPct);
         const freePct = usedPct === null ? 100 : 100 - usedPct;
         const tone = freePct < 8 ? 'danger' : (freePct < 15 ? 'warn' : 'ok');
         if (TONE_RANK[tone] > TONE_RANK[diskTone]) diskTone = tone;
         const mount = volume.mount || '--';
-        const label = volume.label ? `· ${volume.label}` : '';
-        const labelMarkup = label ? ` <span class="remote-volume-sub">${escapeHtml(label)}</span>` : '';
         return `
           <div class="remote-volume-item tone-${tone}">
             <div class="remote-volume-line">
-              <span class="remote-volume-name" title="${escapeHtml(`${mount} ${label}`.trim())}"><b>${escapeHtml(mount)}</b>${labelMarkup}</span>
+              <span class="remote-volume-name" title="${escapeHtml(mount)}"><b>${escapeHtml(mount)}</b></span>
               <span class="remote-volume-free">剩 ${formatSizeGb(volume.freeGb)} / ${formatSizeGb(volume.totalGb)}</span>
             </div>
-            <div class="volume-meta"><span>已用 ${usedPct === null ? '--' : `${formatNumber(usedPct, 1)}%`}</span><span>剩余 ${formatNumber(freePct, 1)}%</span></div>
-            <div class="meter volume-meter" role="progressbar" aria-label="${escapeHtml(mount)} 占用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPct === null ? 0 : Math.round(clamp(usedPct, 0, 100))}"><span style="width:${usedPct === null ? 0 : clamp(usedPct, 0, 100)}%"></span></div>
           </div>`;
       }).join('');
     }
@@ -3979,45 +3893,26 @@ input {
         }
         const fullName = storage.name || '未知存储设备';
         return `
-          <div class="storage-row">
-            <span class="status-dot tone-${tone}" aria-hidden="true"></span>
-            <span class="storage-name" title="${escapeHtml(fullName)}">${escapeHtml(shortenStorageName(fullName))}</span>
-            <span class="storage-temp tone-${tone}">${temperature === null ? '--' : `${formatNumber(temperature, 1)}°C`}</span>
+          <div class="storage-item">
+            <div class="storage-row">
+              <span class="status-dot tone-${tone}" aria-hidden="true"></span>
+              <span class="storage-name" title="${escapeHtml(fullName)}">${escapeHtml(shortenStorageName(fullName))}</span>
+              <span class="storage-temp tone-${tone}">${temperature === null ? '--' : `${formatNumber(temperature, 1)}°C`}</span>
+            </div>
+            ${storageCapacityMarkup(storage.freeGb, storage.totalGb)}
           </div>`;
       }).join('');
     }
     applyTone(dom.storageDot, storageWorstTone);
-    renderLocalVolumes(hardware);
   }
 
-  function renderLocalVolumes(hardware) {
-    const volumes = (Array.isArray(hardware.volumes) ? hardware.volumes : [])
-      .filter((volume) => volume && typeof volume === 'object');
-    dom.volumeSummary.textContent = volumes.length > 0 ? `${volumes.length} 个分区` : '';
-
-    if (volumes.length === 0) {
-      dom.volumeList.innerHTML = '<div class="storage-empty">未检测到固定磁盘分区</div>';
-      return;
-    }
-
-    dom.volumeList.innerHTML = volumes.map((volume) => {
-      const usedPct = numberOf(volume.usedPct);
-      const freePct = usedPct === null ? 100 : 100 - usedPct;
-      const tone = freePct < 8 ? 'danger' : (freePct < 15 ? 'warn' : 'ok');
-      const mount = volume.mount || '--';
-      const label = volume.label ? ` · ${volume.label}` : '';
-      return `
-        <div class="volume-row tone-${tone}">
-          <div class="volume-head">
-            <span class="volume-name" title="${escapeHtml(`${mount}${label}`)}"><b>${escapeHtml(mount)}</b>${escapeHtml(label)}</span>
-            <span class="volume-free">剩余 ${formatSizeGb(volume.freeGb)}</span>
-          </div>
-          <div class="volume-meta"><span>/ ${formatSizeGb(volume.totalGb)}</span><span>已用 ${usedPct === null ? '--' : `${formatNumber(usedPct, 1)}%`}</span></div>
-          <div class="meter volume-meter" role="progressbar" aria-label="${escapeHtml(mount)} 占用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPct === null ? 0 : Math.round(clamp(usedPct, 0, 100))}">
-            <span style="width:${usedPct === null ? 0 : clamp(usedPct, 0, 100)}%"></span>
-          </div>
-        </div>`;
-    }).join('');
+  function storageCapacityMarkup(freeGbValue, totalGbValue) {
+    const freeGb = numberOf(freeGbValue);
+    const totalGb = numberOf(totalGbValue);
+    if (freeGb === null || totalGb === null || totalGb <= 0) return '';
+    const freePct = (freeGb / totalGb) * 100;
+    const tone = freePct < 8 ? 'danger' : (freePct < 15 ? 'warn' : 'muted');
+    return `<div class="storage-capacity tone-${tone}">可用 ${formatSizeGb(freeGb)} / ${formatSizeGb(totalGb)}</div>`;
   }
 
   function shortenStorageName(name) {
