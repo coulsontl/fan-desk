@@ -5050,7 +5050,7 @@ input {
     updateActionAvailability();
 
     try {
-      await requestJson('/api/exit', { method: 'POST' });
+      await requestJson('/api/exit', { method: 'POST', body: {} });
       state.stopped = true;
       window.clearTimeout(state.pollTimer);
       stopRemotePolling();
