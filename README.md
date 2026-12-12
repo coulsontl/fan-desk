@@ -12,9 +12,10 @@ FanDesk 是一款面向 Windows 的轻量硬件监控与风扇控制工具：原
 - **高温 Fail-Safe**：危险温度连续出现 3 次时，自动恢复全部 BIOS 默认控制。
 - **睡眠恢复**：系统从睡眠唤醒后自动重建硬件会话并恢复 BIOS 默认，避免残留错误占空比。
 - **退出恢复**：退出程序、注销或关机前恢复所有风扇默认控制。
-- **托盘常驻**：单击托盘图标打开面板，右键菜单切换预设或退出。
+- **托盘常驻**：单击托盘图标打开面板，右键菜单可在 BIOS 默认、静音、均衡、强冷散热与「我的预设」之间切换，或退出；使用 `--no-tray` 可作为纯后台服务运行，避免与其他宿主托盘图标重复。
 - **Edge App 面板**：使用 Edge 独立配置目录的 App 窗口显示界面，不占用浏览器标签页。
 - **本地 HTTP API**：仅监听回环地址，供面板与外部脚本查询状态、切换模式。
+- **AI Toolbox 顶栏集成**：附带原生扩展插件，可把完整面板嵌入 AI Toolbox 顶栏 Tab，并在其系统托盘菜单中切换模式。
 - **远端只读监控**（可选）：通过本机 OpenSSH 免密采集 Linux / OpenWrt 设备的负载、内存、温度与磁盘信息，不修改远端任何配置。
 
 ## 运行要求
@@ -42,7 +43,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 1. **指定解压目录**：传入 `-LhmDir` 时，从该目录复制运行时 DLL 到 `lib\`（排除 OxyPlot、Aga.Controls、Microsoft.Win32.TaskScheduler 等 UI 程序集），大小相同的文件跳过。
    ```powershell
-   powershell -ExecutionPolicy Bypass -File .\build.ps1 -LhmDir 'C:\path\to\LibreHardwareMonitor'
+   powershell -ExecutionPolicy Bypass -File .\build.ps1 -LhmDir .\LibreHardwareMonitor
    ```
 2. **本地离线**：未传入 `-LhmDir`，但 `lib\LibreHardwareMonitorLib.dll` 已存在时，直接使用 `lib\` 中的依赖构建。
 3. **自动下载**：两者都没有时，从 GitHub Release 下载 LibreHardwareMonitor 0.9.6 压缩包，解压到临时目录并复制所需 DLL，结束后清理临时目录。下载失败时可用前两种方式手动准备。
@@ -121,7 +122,7 @@ Copy-Item .\config.example.json .\config.json
 |---|---|
 | `id` | 设备标识，用于 `/api/remote?id=...` |
 | `name` | 面板显示名称 |
-| `host` | 主机名或 IP，例如 `192.168.1.10` |
+| `host` | 主机名或 IP，例如 `192.0.2.10` |
 | `user` | 登录用户 |
 | `desc` | 设备描述 |
 
@@ -129,9 +130,24 @@ Copy-Item .\config.example.json .\config.json
 
 ## 面板与 API
 
-程序启动后把 HTTP 端口与随机 Token 写入 `runtime.port`，格式为 `端口:token`。面板地址为 `http://127.0.0.1:<端口>/`，默认端口为 `48271`，被占用时自动递增。
+程序启动后把 HTTP 端口与随机 Token 写入程序目录的 `runtime.port`，同时写入用户级发现文件 `~/.fandesk/runtime.port`（启动时自动创建该目录），格式均为 `端口:token`。面板地址为 `http://127.0.0.1:<端口>/`，默认端口为 `48271`，被占用时自动递增。
 
-托盘菜单包含：打开面板、BIOS 默认、静音模式、均衡模式、强冷散热、恢复默认并退出。
+托盘菜单包含：打开面板、BIOS 默认、静音模式、均衡模式、强冷散热、我的预设（保存后可用）、恢复默认并退出。
+
+### 命令行参数
+
+| 参数 | 说明 |
+|---|---|
+| `--silent` | 启动后不自动弹出面板，仅常驻后台并提供本地 API。 |
+| `--no-tray` | 不创建系统托盘图标，适合作为纯后台服务运行（例如由 AI Toolbox 插件提供界面）。 |
+
+两个参数相互独立，可以组合使用：
+
+```powershell
+FanDesk.exe --silent --no-tray
+```
+
+该组合启动后不弹窗口、不创建托盘图标，但仍会正常提供 `runtime.port` 与本地安全 HTTP API；退出或系统注销 / 关机前仍会恢复 BIOS 默认风扇控制。需要再次打开面板时，重新运行一次 `FanDesk.exe` 即可通知已有实例打开面板。
 
 本地 API 仅监听 `127.0.0.1`：
 
@@ -155,7 +171,7 @@ POST 请求必须携带 `X-FanDesk-Token: <token>`，请求体必须声明 `Cont
 - **未识别通道保护**：未在 `fanProfiles` 中声明的通道按防误停策略处理，默认不可停转、最低 25%。
 - **高温 Fail-Safe**：非 BIOS 默认且非强冷散热模式下，连续 3 次采样超过危险阈值时，恢复全部 BIOS 默认控制并记录原因。
 - **睡眠 / 恢复**：从睡眠唤醒 2 秒后重建硬件对象并恢复默认控制，当前模式重置为 BIOS 默认。
-- **退出恢复**：托盘退出、系统注销与关机前恢复所有风扇默认，并删除 `runtime.port`。
+- **退出恢复**：托盘退出、系统注销与关机前恢复所有风扇默认，并删除程序目录与 `~/.fandesk` 下的 `runtime.port`。
 - **远端只读**：只执行读取 `/proc`、`/sys`、`smartctl`、`df` 等只读命令；设备必须在白名单内；每台设备缓存 4.5 秒，单次 SSH 采集超时 8 秒。
 
 ## 目录结构
@@ -169,6 +185,12 @@ FanDesk\
 ├─ config.example.json         # 配置模板（已脱敏）
 ├─ config.json                 # 本地配置（不提交）
 ├─ runtime.port                # 运行态端口与 Token（不提交）
+├─ aitoolbox-plugin\           # AI Toolbox 顶栏扩展插件
+│  ├─ package.json
+│  └─ tab\
+│     ├─ index.html
+│     ├─ icon.png
+│     └─ tab-icon.png
 ├─ build.ps1                   # 依赖准备与编译
 ├─ LICENSE
 ├─ README.md
@@ -194,17 +216,46 @@ FanDesk\
 powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Status
 # 开启（需要管理员）
 powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Enable
+# 开启且不创建托盘图标（适合作为 AI Toolbox 插件的后台服务）
+powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Enable -NoTray
 # 关闭（需要管理员）
 powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Disable
 ```
 
-也可以双击 `切换开机自启.cmd` 交互式切换。创建桌面快捷方式：
+`-NoTray` 为可选开关：开启时计划任务实际启动参数为 `--silent --no-tray`，否则保持 `--silent`；脚本会回显实际启动参数。也可以双击 `切换开机自启.cmd` 交互式切换（默认使用 `--silent`）。创建桌面快捷方式：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\Create-Shortcut.ps1
 ```
 
 计划任务与快捷方式保存绝对路径，移动项目目录后需重新创建。
+
+## 作为 AI Toolbox 顶栏插件使用
+
+`aitoolbox-plugin\` 是一个 AI Toolbox 原生扩展插件（`kind: extension`）：它在 AI Toolbox 主顶部栏注册 FanDesk Tab，并在 AI Toolbox 的系统托盘菜单中提供风扇模式切换。插件页面复用 `web\index.html` 的完整面板，只把文件与网络访问改为 AI Toolbox Bridge。
+
+安装（在项目根目录执行）：
+
+```powershell
+aitoolbox plugin install ./aitoolbox-plugin
+aitoolbox plugin reload fandesk-monitor
+```
+
+安装后主顶栏出现 FanDesk Tab。`FanDesk.exe` 启动时会自动把端口与令牌写入用户级发现文件 `~/.fandesk/runtime.port`，插件在 `package.json` 中通过 `aiToolbox.fsRoots` 声明了对 `~/.fandesk` 的只读需求，因此首次打开时页面顶部会显示紧凑的连接提示条：点击「一键授权连接」即可由 AI Toolbox 记录授权并自动连接；也可以在 AI Toolbox 插件中心的「目录权限」中批准该项。若 `~/.fandesk` 尚未创建，请先启动一次 `FanDesk.exe`。顶部栏的文件夹按钮保留，可随时手动选择 FanDesk 安装目录。
+
+插件同时声明了 `process:spawn` 权限。在支持该能力的 AI Toolbox 版本中，若后台服务未运行，面板横幅会直接提供「启动服务」：首次点击需在原生选择框中选择 `FanDesk.exe`，并在 AI Toolbox 的启动确认弹窗与 Windows UAC 中允许；确认后插件以 `FanDesk.exe --silent --no-tray` 拉起后台服务并自动等待连接。点击「退出服务」后，同一横幅会提供「重新启动服务」入口；不支持 `aiToolbox.process` 的旧版宿主则保持「重新检测 / 手动选目录」流程。
+
+原生托盘菜单与 AI Toolbox 托盘菜单均支持 BIOS 默认、静音、均衡、强冷散热与「我的预设」五种模式切换；「我的预设」在保存过自定义转速前保持禁用。
+
+推荐配合免 UAC 开机自启，让插件随时有后台服务可用：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Toggle-AutoStart.ps1 -Enable -NoTray
+```
+
+该计划任务以 `FanDesk.exe --silent --no-tray` 启动：不弹窗口、不创建托盘图标，FanDesk 的顶栏 Tab 与 AI Toolbox 托盘菜单成为唯一入口。
+
+插件只通过 `aiToolbox.net.fetch` 访问 `127.0.0.1` 上的 FanDesk API，并且只读取已授权目录中的 `runtime.port`（优先使用 `~/.fandesk` 发现文件）。若 FanDesk 重启导致 Token 变化，插件会重读 `runtime.port` 并自动重试一次；页面切到后台时会暂停本机与远端轮询，切回前台立即刷新。
 
 ## 常见问题
 

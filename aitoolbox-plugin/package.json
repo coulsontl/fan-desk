@@ -1,0 +1,116 @@
+{
+  "name": "fandesk-monitor",
+  "version": "1.0.0",
+  "type": "module",
+  "aiToolbox": {
+    "icon": "tab/tab-icon.png",
+    "tabs": [
+      {
+        "id": "fandesk",
+        "title": "FanDesk",
+        "titles": {
+          "zh": "FanDesk",
+          "en": "FanDesk"
+        },
+        "entry": "tab/index.html",
+        "icon": "tab/tab-icon.png",
+        "keepAlive": true
+      }
+    ],
+    "permissions": [
+      "net:fetch",
+      "fs:read",
+      "storage:kv",
+      "tray:menu",
+      "process:spawn"
+    ],
+    "fsRoots": [
+      {
+        "id": "fandesk-runtime",
+        "path": "~/.fandesk",
+        "kind": "dir",
+        "mode": "read",
+        "label": "FanDesk Runtime",
+        "labels": { "zh": "FanDesk 运行目录" },
+        "reason": "读取本机 FanDesk 本地服务端口与安全令牌"
+      }
+    ],
+    "net": {
+      "allowHosts": [
+        "127.0.0.1"
+      ]
+    },
+    "tray": {
+      "title": "FanDesk",
+      "titles": {
+        "zh": "FanDesk 风扇监控",
+        "en": "FanDesk"
+      },
+      "items": [
+        {
+          "id": "open-panel",
+          "title": "Open FanDesk",
+          "titles": {
+            "zh": "打开 FanDesk 面板"
+          },
+          "action": "openTab",
+          "tabId": "fandesk"
+        },
+        {
+          "type": "separator"
+        },
+        {
+          "id": "mode-default",
+          "type": "check",
+          "title": "BIOS Default",
+          "titles": {
+            "zh": "BIOS 默认"
+          },
+          "checked": false,
+          "action": "event"
+        },
+        {
+          "id": "mode-silent",
+          "type": "check",
+          "title": "Silent",
+          "titles": {
+            "zh": "静音模式"
+          },
+          "checked": false,
+          "action": "event"
+        },
+        {
+          "id": "mode-balanced",
+          "type": "check",
+          "title": "Balanced",
+          "titles": {
+            "zh": "均衡模式"
+          },
+          "checked": false,
+          "action": "event"
+        },
+        {
+          "id": "mode-cooling",
+          "type": "check",
+          "title": "Cooling",
+          "titles": {
+            "zh": "强冷散热"
+          },
+          "checked": false,
+          "action": "event"
+        },
+        {
+          "id": "mode-custom",
+          "type": "check",
+          "title": "My Preset",
+          "titles": {
+            "zh": "我的预设"
+          },
+          "checked": false,
+          "enabled": false,
+          "action": "event"
+        }
+      ]
+    }
+  }
+}

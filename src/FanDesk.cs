@@ -37,6 +37,8 @@ namespace FanDesk
         private static string appDir = "";
         private static string configPath = "";
         private static string portPath = "";
+        private static string userRuntimeDir = "";
+        private static string userPortPath = "";
         private static int port;
         private static string apiToken = "";
         private static HttpListener httpListener;
@@ -50,6 +52,7 @@ namespace FanDesk
         private static ToolStripMenuItem menuSilent;
         private static ToolStripMenuItem menuBalanced;
         private static ToolStripMenuItem menuCooling;
+        private static ToolStripMenuItem menuCustom;
         private static IntPtr windowBigIconHandle = IntPtr.Zero;
         private static IntPtr windowSmallIconHandle = IntPtr.Zero;
         private static readonly object windowIconLock = new object();
@@ -97,17 +100,25 @@ namespace FanDesk
         private static void Main(string[] args)
         {
             bool silent = false;
+            bool noTray = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (string.Equals(args[i], "--silent", StringComparison.OrdinalIgnoreCase))
                 {
                     silent = true;
                 }
+                else if (string.Equals(args[i], "--no-tray", StringComparison.OrdinalIgnoreCase))
+                {
+                    noTray = true;
+                }
             }
 
             appDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
             configPath = Path.Combine(appDir, "config.json");
             portPath = Path.Combine(appDir, "runtime.port");
+            userRuntimeDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".fandesk");
+            userPortPath = Path.Combine(userRuntimeDir, "runtime.port");
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -137,7 +148,10 @@ namespace FanDesk
                 apiToken = GenerateApiToken();
                 StartHttpServer();
                 WritePortFile();
-                InitializeTray();
+                if (!noTray)
+                {
+                    InitializeTray();
+                }
 
                 Application.ApplicationExit += delegate { Cleanup(); };
                 SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -204,9 +218,13 @@ namespace FanDesk
             {
                 try
                 {
-                    if (File.Exists(portPath))
+                    string content = ReadPortFileContent(portPath);
+                    if (content.Length == 0)
                     {
-                        string content = File.ReadAllText(portPath, Encoding.UTF8).Trim();
+                        content = ReadPortFileContent(userPortPath);
+                    }
+                    if (content.Length > 0)
+                    {
                         int separatorIndex = content.IndexOf(':');
                         if (separatorIndex > 0)
                         {
@@ -2320,6 +2338,21 @@ namespace FanDesk
             return port.ToString(CultureInfo.InvariantCulture) + ":" + apiToken;
         }
 
+        private static string ReadPortFileContent(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    return File.ReadAllText(path, Encoding.UTF8).Trim();
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return "";
+        }
+
         private static void WritePortFile()
         {
             try
@@ -2330,18 +2363,34 @@ namespace FanDesk
             {
                 Debug.WriteLine(ex.ToString());
             }
+
+            try
+            {
+                Directory.CreateDirectory(userRuntimeDir);
+                File.WriteAllText(userPortPath, BuildPortFileContent(), new UTF8Encoding(false));
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+            }
         }
 
         private static void DeletePortFile()
         {
+            DeletePortFileAt(portPath);
+            DeletePortFileAt(userPortPath);
+        }
+
+        private static void DeletePortFileAt(string path)
+        {
             try
             {
-                if (File.Exists(portPath))
+                if (File.Exists(path))
                 {
-                    string content = File.ReadAllText(portPath, Encoding.UTF8).Trim();
+                    string content = File.ReadAllText(path, Encoding.UTF8).Trim();
                     if (string.Equals(content, BuildPortFileContent(), StringComparison.Ordinal))
                     {
-                        File.Delete(portPath);
+                        File.Delete(path);
                     }
                 }
             }
@@ -4114,6 +4163,10 @@ echo ""END=1""
             menuCooling.Click += delegate { ApplyPresetFromTray("cooling"); };
             trayMenu.Items.Add(menuCooling);
 
+            menuCustom = new ToolStripMenuItem(GetModeLabel("custom"));
+            menuCustom.Click += delegate { ApplyPresetFromTray("custom"); };
+            trayMenu.Items.Add(menuCustom);
+
             trayMenu.Items.Add(new ToolStripSeparator());
 
             ToolStripMenuItem exitItem = new ToolStripMenuItem("恢复默认并退出");
@@ -4339,6 +4392,11 @@ echo ""END=1""
 
         private static void UpdateTrayChecks()
         {
+            if (trayMenu == null)
+            {
+                return;
+            }
+
             string mode = activeMode;
             if (menuDefault != null)
             {
@@ -4355,6 +4413,12 @@ echo ""END=1""
             if (menuCooling != null)
             {
                 menuCooling.Checked = string.Equals(mode, "cooling", StringComparison.OrdinalIgnoreCase);
+            }
+            if (menuCustom != null)
+            {
+                menuCustom.Text = GetModeLabel("custom");
+                menuCustom.Enabled = customPresetSaved;
+                menuCustom.Checked = string.Equals(mode, "custom", StringComparison.OrdinalIgnoreCase);
             }
         }
 

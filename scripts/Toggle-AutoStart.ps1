@@ -2,7 +2,8 @@
 param(
     [switch]$Status,
     [switch]$Enable,
-    [switch]$Disable
+    [switch]$Disable,
+    [switch]$NoTray
 )
 
 $ErrorActionPreference = 'Stop'
@@ -62,6 +63,10 @@ function Show-FanDeskStatus {
 }
 
 function Enable-FanDeskAutoStart {
+    param(
+        [switch]$NoTray
+    )
+
     if (-not (Test-FanDeskAdmin)) {
         throw '需要管理员权限才能创建开机自启计划任务。请右键选择“以管理员身份运行”，或运行根目录的 切换开机自启.cmd。'
     }
@@ -69,8 +74,9 @@ function Enable-FanDeskAutoStart {
         throw ("未找到 " + $exePath + "，请先运行 build.ps1 编译 FanDesk。")
     }
 
+    $startArguments = if ($NoTray) { '--silent --no-tray' } else { '--silent' }
     $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $action = New-ScheduledTaskAction -Execute $exePath -Argument '--silent' -WorkingDirectory $appRoot
+    $action = New-ScheduledTaskAction -Execute $exePath -Argument $startArguments -WorkingDirectory $appRoot
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
     $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -80,7 +86,9 @@ function Enable-FanDeskAutoStart {
         -Settings $settings -Description 'FanDesk 登录时静默启动（最高权限，免 UAC）' -Force | Out-Null
 
     Write-Host '已开启 FanDesk 开机自启。' -ForegroundColor Green
-    Write-Host ('计划任务：' + $taskName + '（当前用户登录时以最高权限运行 ' + $exePath + ' --silent）')
+    Write-Host ('计划任务：' + $taskName)
+    Write-Host ('启动参数：' + $startArguments)
+    Write-Host ('启动命令：' + $exePath + ' ' + $startArguments)
     Write-Host '如需关闭，请再次运行本脚本或执行 -Disable。'
 }
 
@@ -109,7 +117,7 @@ if ($Status) {
 
 if ($Enable) {
     try {
-        Enable-FanDeskAutoStart
+        Enable-FanDeskAutoStart -NoTray:$NoTray
         exit 0
     }
     catch {
@@ -133,6 +141,9 @@ try {
     if (-not (Test-FanDeskAdmin)) {
         Write-Host '需要管理员权限，正在请求 UAC 提权...' -ForegroundColor Yellow
         $argumentList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $scriptPath + '"'))
+        if ($NoTray) {
+            $argumentList += '-NoTray'
+        }
         Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $argumentList
         exit 0
     }
@@ -141,7 +152,7 @@ try {
         Disable-FanDeskAutoStart
     }
     else {
-        Enable-FanDeskAutoStart
+        Enable-FanDeskAutoStart -NoTray:$NoTray
     }
 }
 catch {
