@@ -1,0 +1,4662 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png">
+<link rel="manifest" href="/manifest.json">
+<title>FanDesk — 风扇与硬件监控</title>
+<script>
+(function () {
+  try {
+    if (localStorage.getItem('fandes.theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  } catch (error) {
+    /* localStorage 不可用时保持默认浅色 */
+  }
+})();
+</script>
+<style>
+/* ============================================================
+   Design tokens
+   ============================================================ */
+:root {
+  color-scheme: light;
+  --canvas: #f4f5f7;
+  --surface: #ffffff;
+  --surface-soft: #f7f8fa;
+  --surface-sunken: #eef0f4;
+  --border: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
+  --text-1: #101828;
+  --text-2: #4b5563;
+  --text-3: #6b7585;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.075);
+  --accent-soft-2: rgba(37, 99, 235, 0.14);
+  --ring: rgba(37, 99, 235, 0.22);
+  --ok: #16a34a;
+  --ok-ink: #15803d;
+  --ok-soft: #f0faf3;
+  --ok-line: rgba(22, 163, 74, 0.16);
+  --warn: #d97706;
+  --warn-ink: #b45309;
+  --warn-soft: #fdf7ec;
+  --warn-line: rgba(217, 119, 6, 0.2);
+  --danger: #dc2626;
+  --danger-ink: #b91c1c;
+  --danger-soft: #fdf2f2;
+  --danger-line: rgba(220, 38, 38, 0.18);
+  --danger-solid: #dc2626;
+  --danger-solid-hover: #b91c1c;
+  --track: #e6e9ef;
+  --thumb-bg: #ffffff;
+  --topbar-bg: rgba(244, 245, 247, 0.82);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.035), 0 14px 30px -28px rgba(16, 24, 40, 0.32);
+  --shadow-pop: 0 18px 50px -18px rgba(15, 23, 42, 0.28);
+  --brand-bg: #2563eb;
+  --selection: rgba(37, 99, 235, 0.16);
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0f1117;
+  --surface: #181b23;
+  --surface-soft: #1d212a;
+  --surface-sunken: #20242e;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-1: #e8ebf1;
+  --text-2: #a6afbf;
+  --text-3: #7f8999;
+  --accent: #6e9bff;
+  --accent-strong: #8fb4ff;
+  --accent-soft: rgba(110, 155, 255, 0.11);
+  --accent-soft-2: rgba(110, 155, 255, 0.19);
+  --ring: rgba(110, 155, 255, 0.3);
+  --ok: #3dd68c;
+  --ok-ink: #6ee7b0;
+  --ok-soft: rgba(61, 214, 140, 0.09);
+  --ok-line: rgba(61, 214, 140, 0.19);
+  --warn: #e8a43a;
+  --warn-ink: #f2bf6c;
+  --warn-soft: rgba(232, 164, 58, 0.1);
+  --warn-line: rgba(232, 164, 58, 0.2);
+  --danger: #f87171;
+  --danger-ink: #fca5a5;
+  --danger-soft: rgba(248, 113, 113, 0.1);
+  --danger-line: rgba(248, 113, 113, 0.2);
+  --track: #2b303b;
+  --thumb-bg: #eef2f9;
+  --topbar-bg: rgba(15, 17, 23, 0.8);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 22px 56px -16px rgba(0, 0, 0, 0.62);
+  --brand-bg: #3b6df0;
+  --selection: rgba(110, 155, 255, 0.24);
+}
+
+/* ============================================================
+   Base
+   ============================================================ */
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--canvas);
+  color: var(--text-1);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 10px;
+  border: 3px solid var(--canvas);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+}
+
+.svg-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ============================================================
+   Top bar
+   ============================================================ */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: saturate(1.25) blur(14px);
+  -webkit-backdrop-filter: saturate(1.25) blur(14px);
+}
+
+.topbar-inner {
+  max-width: 1180px;
+  min-height: 58px;
+  margin: 0 auto;
+  padding: 8px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.brand-mark img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  filter: drop-shadow(0 2px 5px rgba(16, 24, 40, 0.2));
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.connection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.connection-chip .dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-3);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.connection-chip[data-state="online"] {
+  color: var(--text-2);
+}
+
+.connection-chip[data-state="online"] .dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 2.5px var(--ok-soft);
+}
+
+.connection-chip[data-state="offline"] {
+  color: var(--text-2);
+}
+
+.connection-chip[data-state="offline"] .dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 2.5px var(--danger-soft);
+}
+
+.connection-chip[data-state="connecting"] .dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 2.5px var(--warn-soft);
+}
+
+.connection-chip[data-state="exited"] .dot {
+  background: var(--text-3);
+  box-shadow: none;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.vsep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--border-strong);
+  opacity: 0.7;
+}
+
+/* ============================================================
+   Device switcher
+   ============================================================ */
+.device-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-sunken);
+}
+
+.device-switch[hidden] {
+  display: none;
+}
+
+.device-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.device-tab:hover {
+  color: var(--text-1);
+  background: var(--accent-soft);
+}
+
+.device-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.device-tab.is-active {
+  background: var(--surface);
+  color: var(--text-1);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.09);
+}
+
+.device-tab .status-dot {
+  width: 5px;
+  height: 5px;
+}
+
+.device-tab small {
+  color: var(--text-3);
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+/* ============================================================
+   Buttons
+   ============================================================ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn:hover {
+  color: var(--text-1);
+  background: var(--surface-soft);
+}
+
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+}
+
+.btn .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.btn.is-spinning .icon {
+  animation: spin 0.75s linear infinite;
+}
+
+.btn-outline {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
+.btn-outline:hover {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.btn-ghost:hover {
+  background: var(--surface-soft);
+}
+
+.btn-exit:hover {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.btn-tonal {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.btn-tonal:hover {
+  background: var(--accent-soft-2);
+  color: var(--accent-strong);
+}
+
+.btn-solid-danger {
+  background: var(--danger-solid);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.btn-solid-danger:hover {
+  background: var(--danger-solid-hover);
+  color: #ffffff;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.icon-btn:hover {
+  background: var(--surface-soft);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.icon-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
+.icon-btn .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.icon-btn.is-spinning .icon {
+  animation: spin 0.9s linear infinite;
+}
+
+.btn-mini {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-soft);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 10.8px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-mini:hover {
+  background: var(--surface-sunken);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.btn-mini:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.btn-mini:disabled {
+  opacity: 0.5;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* ============================================================
+   Page layout
+   ============================================================ */
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 14px 22px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.block-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+  min-height: 29px;
+}
+
+.block-title {
+  min-width: 0;
+}
+
+.block-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.block-title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.005em;
+  color: var(--text-1);
+  line-height: 1.25;
+}
+
+.block-title p {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.4;
+}
+
+.head-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.updated-text {
+  font-size: 10.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  box-shadow: var(--shadow-card);
+}
+
+/* ============================================================
+   Alerts
+   ============================================================ */
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.alert {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.alert .alert-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.alert-body {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.alert-title {
+  font-size: 11.8px;
+  font-weight: 650;
+  color: inherit;
+}
+
+.alert-detail {
+  font-size: 11.4px;
+  color: inherit;
+  opacity: 0.9;
+}
+
+.alert-ok {
+  background: var(--ok-soft);
+  border-color: var(--ok-line);
+  color: var(--ok-ink);
+}
+
+.alert-warn {
+  background: var(--warn-soft);
+  border-color: var(--warn-line);
+  color: var(--warn-ink);
+}
+
+.alert-danger {
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+  color: var(--danger-ink);
+}
+
+.alert-neutral {
+  background: var(--surface);
+  border-color: var(--border);
+  color: var(--text-2);
+}
+
+.alert-neutral .alert-title {
+  color: var(--text-1);
+}
+
+.alert-neutral .alert-detail {
+  color: var(--text-3);
+}
+
+.alert .spinner {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.75s linear infinite;
+}
+
+.alert-retry {
+  flex: none;
+  margin-left: auto;
+}
+
+/* ============================================================
+   Mode cards
+   ============================================================ */
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.mode-grid[data-busy="true"] {
+  opacity: 0.75;
+}
+
+.mode-card {
+  position: relative;
+  min-height: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  padding: 11px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-1);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.mode-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.mode-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring), var(--shadow-card);
+}
+
+.mode-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mode-card:disabled {
+  cursor: default;
+  opacity: 0.58;
+  box-shadow: none;
+  background: var(--surface-soft);
+}
+
+.mode-card.is-selected:disabled {
+  opacity: 1;
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.mode-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding-right: 20px;
+}
+
+.mode-icon {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.mode-icon .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.mode-card.is-selected .mode-icon {
+  background: var(--accent-soft-2);
+  color: var(--accent);
+}
+
+.mode-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mode-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 10.8px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.mode-card.is-selected .mode-desc {
+  color: var(--text-2);
+}
+
+.mode-check {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 16px;
+  height: 16px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.mode-card.is-selected .mode-check {
+  display: flex;
+}
+
+.mode-check .icon {
+  width: 9px;
+  height: 9px;
+  stroke-width: 3;
+}
+
+.mini-tag {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-sunken);
+  color: var(--text-3);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.manual-chip {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.manual-chip[hidden] {
+  display: none;
+}
+
+/* ============================================================
+   Hardware cards
+   ============================================================ */
+.hw-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hw-card {
+  min-height: 158px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 14px 12px;
+}
+
+.hw-head {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.hw-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--surface-sunken);
+  color: var(--text-2);
+}
+
+.hw-icon .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.hw-titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.hw-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hw-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+}
+
+.hw-name {
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10.9px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.status-dot.tone-ok {
+  background: var(--ok);
+}
+
+.status-dot.tone-warn {
+  background: var(--warn);
+}
+
+.status-dot.tone-danger {
+  background: var(--danger);
+}
+
+.status-dot.tone-muted {
+  background: var(--text-3);
+}
+
+.temp-line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 1px;
+}
+
+.temp-value {
+  display: inline-flex;
+  align-items: flex-start;
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  transition: color 0.18s ease;
+}
+
+.temp-unit {
+  margin: 2px 0 0 2px;
+  color: var(--text-3);
+  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 13px;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+
+.temp-value.is-empty .temp-unit {
+  visibility: hidden;
+}
+
+.temp-value.tone-warn,
+.temp-value.tone-warn .temp-unit {
+  color: var(--warn-ink);
+}
+
+.temp-value.tone-danger,
+.temp-value.tone-danger .temp-unit {
+  color: var(--danger-ink);
+}
+
+.temp-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding-bottom: 3px;
+}
+
+.temp-caption {
+  color: var(--text-3);
+  font-size: 9.5px;
+}
+
+.temp-sub {
+  color: var(--text-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.temp-sub b {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.mini-metrics {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.mini-metric {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.mini-metric b {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mini-metric small {
+  margin-left: 1px;
+  color: var(--text-3);
+  font-size: 9px;
+  font-weight: 500;
+}
+
+.meter {
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.meter > span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.35s ease;
+}
+
+.board-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.board-stat {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.board-stat span {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 9.6px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.board-stat b {
+  overflow: hidden;
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.board-stat b.tone-warn {
+  color: var(--warn-ink);
+}
+
+.board-stat b.tone-danger {
+  color: var(--danger-ink);
+}
+
+.mem {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+}
+
+.mem-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 10.2px;
+}
+
+.mem-head b {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.mem-usage {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.storage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.storage-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.storage-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11.2px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.storage-temp {
+  color: var(--text-1);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.storage-temp.tone-warn {
+  color: var(--warn-ink);
+}
+
+.storage-temp.tone-danger {
+  color: var(--danger-ink);
+}
+
+.storage-temp.tone-muted {
+  color: var(--text-3);
+}
+
+.storage-empty {
+  padding: 2px 0;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.hw-note {
+  margin-top: auto;
+  padding-top: 2px;
+  color: var(--text-3);
+  font-size: 9.5px;
+}
+
+/* ============================================================
+   Views and disk volumes
+   ============================================================ */
+.local-view,
+.remote-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.local-view[hidden],
+.remote-view[hidden] {
+  display: none;
+}
+
+.storage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.storage-section + .storage-section {
+  margin-top: 3px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+}
+
+.storage-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.storage-section-title {
+  color: var(--text-3);
+  font-size: 9.7px;
+  font-weight: 600;
+}
+
+.storage-section-meta {
+  color: var(--text-3);
+  font-size: 9.2px;
+  white-space: nowrap;
+}
+
+.volume-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.volume-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.volume-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.volume-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 10.9px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.volume-name b {
+  color: var(--text-1);
+  font-weight: 650;
+}
+
+.volume-free {
+  flex: none;
+  color: var(--text-1);
+  font-size: 11.3px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.volume-row.tone-warn .volume-free {
+  color: var(--warn-ink);
+}
+
+.volume-row.tone-danger .volume-free {
+  color: var(--danger-ink);
+}
+
+.volume-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 9.6px;
+  min-width: 0;
+}
+
+.volume-meta span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.volume-meter {
+  height: 3px;
+}
+
+.volume-row.tone-warn .volume-meter > span {
+  background: var(--warn);
+}
+
+.volume-row.tone-danger .volume-meter > span {
+  background: var(--danger);
+}
+
+/* ============================================================
+   Remote view
+   ============================================================ */
+.remote-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+}
+
+.remote-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.remote-hero-main .status-dot {
+  width: 8px;
+  height: 8px;
+}
+
+.remote-hero-text {
+  min-width: 0;
+}
+
+.remote-hero-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.remote-hero-title > span:first-child {
+  color: var(--text-1);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+.remote-hero-desc {
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
+.remote-hero-sub {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.remote-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-left: auto;
+}
+
+.ssh-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--text-3);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ssh-chip.is-loading {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+.ssh-chip.is-offline {
+  border-color: var(--danger-line);
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.remote-card {
+  min-height: 176px;
+}
+
+.remote-temp-list,
+.remote-fan-list,
+.remote-storage-list,
+.remote-volume-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.remote-temp-row,
+.remote-storage-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.remote-temp-label,
+.remote-storage-name,
+.remote-volume-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 10.9px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.remote-volume-name b {
+  color: var(--text-1);
+  font-weight: 650;
+}
+
+.remote-temp-value,
+.remote-storage-temp {
+  flex: none;
+  color: var(--text-1);
+  font-size: 11.3px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.remote-temp-value.tone-warn,
+.remote-storage-temp.tone-warn {
+  color: var(--warn-ink);
+}
+
+.remote-temp-value.tone-danger,
+.remote-storage-temp.tone-danger {
+  color: var(--danger-ink);
+}
+
+.remote-temp-value.tone-muted,
+.remote-storage-temp.tone-muted {
+  color: var(--text-3);
+}
+
+.remote-fan-block {
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+}
+
+.remote-fan-title {
+  margin-bottom: 4px;
+  color: var(--text-3);
+  font-size: 9.6px;
+  font-weight: 600;
+}
+
+.remote-fan-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-2);
+  font-size: 10.8px;
+  min-width: 0;
+}
+
+.remote-fan-row span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.remote-fan-row b {
+  flex: none;
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.remote-passive {
+  color: var(--text-3);
+  font-size: 10.8px;
+}
+
+.remote-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: auto;
+}
+
+.remote-mem-pct .temp-unit {
+  margin-top: 3px;
+}
+
+.remote-storage-list {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.remote-storage-list.is-empty {
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+.remote-volume-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.remote-volume-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.remote-volume-free {
+  flex: none;
+  color: var(--text-1);
+  font-size: 10.9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.remote-volume-sub {
+  color: var(--text-3);
+  font-size: 9.4px;
+  font-weight: 500;
+}
+
+.remote-volume-item.tone-warn .remote-volume-free {
+  color: var(--warn-ink);
+}
+
+.remote-volume-item.tone-danger .remote-volume-free {
+  color: var(--danger-ink);
+}
+
+.remote-volume-item.tone-warn .volume-meter > span {
+  background: var(--warn);
+}
+
+.remote-volume-item.tone-danger .volume-meter > span {
+  background: var(--danger);
+}
+
+/* ============================================================
+   Fan cards
+   ============================================================ */
+.fan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(228px, 1fr));
+  gap: 10px;
+}
+
+.fan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  transition: background-color 0.18s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.fan-card.is-offline {
+  opacity: 0.62;
+}
+
+.fan-head {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fan-title-wrap {
+  min-width: 0;
+}
+
+.fan-name-row {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fan-name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fan-glyph {
+  flex: none;
+  display: inline-flex;
+  color: var(--text-3);
+}
+
+.fan-glyph .icon {
+  width: 15px;
+  height: 15px;
+  transform-origin: 50% 50%;
+  animation: spin var(--fan-spin, 2.8s) linear infinite;
+}
+
+.fan-card.is-stopped .fan-glyph .icon,
+.fan-card.is-offline .fan-glyph .icon {
+  animation-play-state: paused;
+}
+
+.fan-tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+
+.role-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.state-pill {
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.state-pill.auto {
+  background: var(--surface-sunken);
+  color: var(--text-3);
+}
+
+.state-pill.manual {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.state-pill.off {
+  background: var(--surface-soft);
+  border-color: var(--border);
+  color: var(--text-3);
+}
+
+.state-pill.offline {
+  background: transparent;
+  border-color: var(--border-strong);
+  border-style: dashed;
+  color: var(--text-3);
+}
+
+.fan-rpm {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-height: 29px;
+}
+
+.rpm-value {
+  color: var(--text-1);
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1;
+}
+
+.rpm-unit {
+  color: var(--text-3);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.rpm-note {
+  margin-left: 1px;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.fan-rpm.is-empty .rpm-unit {
+  visibility: hidden;
+}
+
+.fan-slider-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.slider-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.target-value {
+  color: var(--text-2);
+  font-size: 10.8px;
+  font-weight: 650;
+}
+
+.fan-card.is-editing .target-value {
+  color: var(--accent);
+}
+
+.slider-wrap {
+  position: relative;
+}
+
+.fan-slider {
+  --slider-fill: 0%;
+  width: 100%;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  display: block;
+  background: transparent;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.fan-slider::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent) 0%, var(--accent) var(--slider-fill), var(--track) var(--slider-fill), var(--track) 100%);
+}
+
+.fan-slider::-webkit-slider-thumb {
+  width: 15px;
+  height: 15px;
+  margin-top: -5px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--thumb-bg);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.18);
+  cursor: grab;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.fan-slider:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.08);
+}
+
+.fan-slider:focus-visible {
+  outline: none;
+}
+
+.fan-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--ring);
+}
+
+.fan-slider:disabled {
+  cursor: default;
+}
+
+.fan-slider:disabled::-webkit-slider-runnable-track {
+  background: var(--track);
+}
+
+.fan-slider:disabled::-webkit-slider-thumb {
+  border-color: var(--border-strong);
+  background: var(--surface-soft);
+  box-shadow: none;
+  cursor: default;
+}
+
+.fan-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--track);
+}
+
+.fan-slider::-moz-range-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.fan-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--thumb-bg);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.18);
+  cursor: grab;
+}
+
+.fan-slider:disabled::-moz-range-thumb {
+  border-color: var(--border-strong);
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+
+.noise-tick {
+  position: absolute;
+  top: 50%;
+  left: calc(8px + (100% - 16px) * var(--ratio, 0.5));
+  width: 2px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--warn);
+  opacity: 0.78;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-shadow: 0 0 0 1px var(--surface);
+  z-index: 2;
+}
+
+.noise-caption {
+  position: relative;
+  height: 12px;
+  margin-top: 1px;
+}
+
+.noise-caption span {
+  position: absolute;
+  top: 0;
+  left: calc(8px + (100% - 16px) * var(--ratio, 0.5));
+  transform: translateX(-50%);
+  color: var(--warn-ink);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.fan-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.fan-actions {
+  min-height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.actions-spacer {
+  flex: 1;
+}
+
+.lock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.lock-note .icon {
+  width: 11px;
+  height: 11px;
+}
+
+.fan-hint {
+  min-height: 14px;
+  margin: 0;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.fan-empty {
+  grid-column: 1 / -1;
+  padding: 28px 20px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 15px;
+  color: var(--text-3);
+  text-align: center;
+  font-size: 11.5px;
+}
+
+.fan-empty strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* ============================================================
+   Switch
+   ============================================================ */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-2);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch-track {
+  position: relative;
+  width: 30px;
+  height: 17px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--track);
+  transition: background-color 0.16s ease;
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.25);
+  transition: transform 0.16s ease;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--accent);
+}
+
+.switch input:checked + .switch-track .switch-thumb {
+  transform: translateX(13px);
+}
+
+.switch input:focus-visible + .switch-track {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* ============================================================
+   Footer
+   ============================================================ */
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 2px 2px 0;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.foot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.env-chips {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.env-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-3);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.env-chip .status-dot {
+  width: 5px;
+  height: 5px;
+}
+
+/* ============================================================
+   Toasts
+   ============================================================ */
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 100;
+  width: min(310px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-1);
+  box-shadow: var(--shadow-pop);
+  font-size: 11.5px;
+  line-height: 1.45;
+  pointer-events: auto;
+  cursor: pointer;
+  animation: toast-in 0.18s ease both;
+}
+
+.toast.is-leaving {
+  animation: toast-out 0.16s ease both;
+}
+
+.toast .toast-icon {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+}
+
+.toast[data-kind="success"] .toast-icon {
+  color: var(--ok);
+}
+
+.toast[data-kind="error"] .toast-icon {
+  color: var(--danger);
+}
+
+.toast[data-kind="warn"] .toast-icon {
+  color: var(--warn);
+}
+
+.toast[data-kind="info"] .toast-icon {
+  color: var(--accent);
+}
+
+.toast-text {
+  min-width: 0;
+  word-break: break-word;
+}
+
+/* ============================================================
+   Exit dialog
+   ============================================================ */
+.modal {
+  width: min(430px, calc(100vw - 36px));
+  max-height: calc(100vh - 36px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text-1);
+  box-shadow: var(--shadow-pop);
+}
+
+.modal[open] {
+  animation: dialog-in 0.2s ease both;
+}
+
+.modal::backdrop {
+  background: rgba(9, 13, 22, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+.modal-inner {
+  padding: 20px;
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.modal-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.modal-icon .icon {
+  width: 19px;
+  height: 19px;
+}
+
+.modal-title-wrap h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.modal-title-wrap p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.modal-list {
+  margin: 13px 0 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-soft);
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.modal-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.modal-list .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--text-3);
+}
+
+.modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.modal-foot .btn {
+  height: 33px;
+  padding: 0 14px;
+}
+
+/* ============================================================
+   Animation
+   ============================================================ */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 900px) {
+  .hw-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mode-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .page {
+    padding: 12px 14px 18px;
+  }
+
+  .topbar-inner {
+    min-height: 54px;
+    padding: 6px 14px;
+  }
+
+  .device-switch {
+    order: 3;
+    width: 100%;
+  }
+
+  .device-tab {
+    flex: 1;
+  }
+
+  .remote-hero-actions {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+
+  .brand-mark {
+    width: 31px;
+    height: 31px;
+  }
+
+  .brand-mark img {
+    width: 27px;
+    height: 27px;
+  }
+
+  .fan-grid {
+    gap: 8px;
+  }
+
+  .hw-grid {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 620px) {
+  .vsep {
+    display: none;
+  }
+
+  .btn-label-optional {
+    display: none;
+  }
+
+  .topbar-actions .btn {
+    padding: 0 9px;
+  }
+
+  .mode-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .hw-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .alert {
+    align-items: flex-start;
+  }
+
+  .alert-body {
+    display: block;
+  }
+
+  .alert-detail {
+    display: block;
+    margin-top: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<svg class="svg-sprite" aria-hidden="true" focusable="false">
+  <symbol id="icon-fan" viewBox="0 0 24 24">
+    <path d="M10.83 16.38a6.08 6.08 0 0 1-8.62-7l5.41 1.45a6.08 6.08 0 0 1 7-8.62l-1.45 5.41a6.08 6.08 0 0 1 8.62 7l-5.41-1.45a6.08 6.08 0 0 1-7 8.62l1.45-5.41Z"/>
+    <circle cx="12" cy="12" r="1.1"/>
+  </symbol>
+  <symbol id="icon-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+  </symbol>
+  <symbol id="icon-moon" viewBox="0 0 24 24">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/>
+  </symbol>
+  <symbol id="icon-refresh" viewBox="0 0 24 24">
+    <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/>
+    <path d="M21 3v5h-5"/>
+  </symbol>
+  <symbol id="icon-power" viewBox="0 0 24 24">
+    <path d="M12 2v10"/>
+    <path d="M18.4 6.6a9 9 0 1 1-12.77.04"/>
+  </symbol>
+  <symbol id="icon-rotate" viewBox="0 0 24 24">
+    <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+    <path d="M3 3v5h5"/>
+  </symbol>
+  <symbol id="icon-bookmark" viewBox="0 0 24 24">
+    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+  </symbol>
+  <symbol id="icon-check" viewBox="0 0 24 24">
+    <path d="M20 6 9 17l-5-5"/>
+  </symbol>
+  <symbol id="icon-check-circle" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="m8.5 12.2 2.3 2.3 4.8-5"/>
+  </symbol>
+  <symbol id="icon-alert-triangle" viewBox="0 0 24 24">
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/>
+    <path d="M12 9v4"/>
+    <path d="M12 17h.01"/>
+  </symbol>
+  <symbol id="icon-shield-alert" viewBox="0 0 24 24">
+    <path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10Z"/>
+    <path d="M12 8v4"/>
+    <path d="M12 16h.01"/>
+  </symbol>
+  <symbol id="icon-x-circle" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="m15 9-6 6M9 9l6 6"/>
+  </symbol>
+  <symbol id="icon-info" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 11v5"/>
+    <path d="M12 8h.01"/>
+  </symbol>
+  <symbol id="icon-wifi-off" viewBox="0 0 24 24">
+    <path d="m2 2 20 20"/>
+    <path d="M8.5 16.5a5 5 0 0 1 7 0"/>
+    <path d="M5 12.9a10 10 0 0 1 3.5-2.4"/>
+    <path d="M15.5 10.5a10 10 0 0 1 3.5 2.4"/>
+    <path d="M2 8.8a15 15 0 0 1 4.2-2.5"/>
+    <path d="M17.8 6.3A15 15 0 0 1 22 8.8"/>
+    <path d="M12 20h.01"/>
+  </symbol>
+  <symbol id="icon-lock" viewBox="0 0 24 24">
+    <rect x="4" y="10" width="16" height="11" rx="2"/>
+    <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+  </symbol>
+  <symbol id="icon-cpu" viewBox="0 0 24 24">
+    <rect x="5" y="5" width="14" height="14" rx="2"/>
+    <rect x="9" y="9" width="6" height="6" rx="1"/>
+    <path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>
+  </symbol>
+  <symbol id="icon-gpu" viewBox="0 0 24 24">
+    <rect x="2" y="6" width="20" height="12" rx="2"/>
+    <circle cx="8.5" cy="12" r="2.5"/>
+    <path d="M14 10h4M14 14h4"/>
+    <path d="M6 18v3M12 18v3"/>
+  </symbol>
+  <symbol id="icon-board" viewBox="0 0 24 24">
+    <rect x="3" y="3" width="18" height="18" rx="2.5"/>
+    <rect x="7" y="7" width="5" height="5" rx="1"/>
+    <circle cx="16.5" cy="8.5" r="1.2"/>
+    <path d="M7 15h5M15 14v4M17 16h2"/>
+  </symbol>
+  <symbol id="icon-hard-drive" viewBox="0 0 24 24">
+    <path d="M22 12H2"/>
+    <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z"/>
+    <path d="M6 16h.01"/>
+  </symbol>
+  <symbol id="icon-sliders" viewBox="0 0 24 24">
+    <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3"/>
+    <path d="M1 14h6M9 8h6M17 16h6"/>
+  </symbol>
+  <symbol id="icon-snowflake" viewBox="0 0 24 24">
+    <path d="M2 12h20M12 2v20"/>
+    <path d="m20 16-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4"/>
+  </symbol>
+  <symbol id="icon-activity" viewBox="0 0 24 24">
+    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+  </symbol>
+  <symbol id="icon-thermometer" viewBox="0 0 24 24">
+    <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0Z"/>
+  </symbol>
+  <symbol id="icon-memory" viewBox="0 0 24 24">
+    <rect x="4" y="7" width="16" height="10" rx="2"/>
+    <path d="M7 7V5M11 7V5M15 7V5M19 7V5M7 19v-2M11 19v-2M15 19v-2M19 19v-2"/>
+  </symbol>
+  <symbol id="icon-server" viewBox="0 0 24 24">
+    <rect x="3" y="4" width="18" height="7" rx="2"/>
+    <rect x="3" y="13" width="18" height="7" rx="2"/>
+    <path d="M7 7.5h.01M7 16.5h.01"/>
+  </symbol>
+</svg>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <img src="/icon.png" alt="" width="30" height="30">
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">FanDesk</span>
+        <span class="connection-chip" id="connectionChip" data-state="connecting">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="connectionText">连接中…</span>
+        </span>
+      </div>
+    </div>
+    <nav class="device-switch" id="deviceSwitch" role="tablist" aria-label="选择设备" hidden></nav>
+    <div class="topbar-actions">
+      <button type="button" class="btn btn-outline" id="themeToggle" aria-label="切换主题">
+        <svg class="icon" aria-hidden="true"><use id="themeIconUse" href="#icon-sun"></use></svg>
+        <span id="themeLabel">浅色</span>
+      </button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button type="button" class="btn btn-ghost" id="resetAllBtn" aria-label="全部恢复默认" title="将全部风扇交还 BIOS 默认控制">
+        <svg class="icon" aria-hidden="true"><use href="#icon-rotate"></use></svg>
+        <span class="btn-label-optional">全部恢复默认</span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-exit" id="exitBtn" aria-label="退出服务" title="恢复风扇默认并退出后台服务">
+        <svg class="icon" aria-hidden="true"><use href="#icon-power"></use></svg>
+        <span class="btn-label-optional">退出服务</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="local-view" id="localView">
+  <section class="alerts" id="alertRegion" aria-live="polite"></section>
+
+  <section class="block" aria-labelledby="modesHeading">
+    <div class="block-head">
+      <div class="block-title">
+        <div class="block-title-row">
+          <h2 id="modesHeading">运行模式</h2>
+          <span class="manual-chip" id="manualChip" hidden>当前为手动微调（未保存）</span>
+        </div>
+        <p>一键将整套风扇策略交给 FanDesk</p>
+      </div>
+      <button type="button" class="btn btn-tonal" id="savePresetBtn">
+        <svg class="icon" aria-hidden="true"><use href="#icon-bookmark"></use></svg>
+        <span id="savePresetLabel">保存当前为我的预设</span>
+      </button>
+    </div>
+    <div class="mode-grid" id="modeGrid" role="radiogroup" aria-label="运行模式"></div>
+  </section>
+
+  <section class="block" aria-labelledby="hardwareHeading">
+    <div class="block-head">
+      <div class="block-title">
+        <h2 id="hardwareHeading">硬件概览</h2>
+        <p id="updatedText">正在获取设备数据…</p>
+      </div>
+      <div class="head-tools">
+        <button type="button" class="icon-btn" id="refreshBtn" title="立即刷新" aria-label="立即刷新">
+          <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+        </button>
+      </div>
+    </div>
+    <div class="hw-grid">
+      <article class="card hw-card">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-cpu"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title">处理器</span>
+              <span class="status-dot tone-muted" id="cpuDot" title="CPU 温度状态"></span>
+            </div>
+            <div class="hw-name" id="cpuName" title="">正在读取…</div>
+          </div>
+        </div>
+        <div class="temp-line">
+          <span class="temp-value" id="cpuTempWrap"><span class="temp-num" id="cpuTemp">--</span><span class="temp-unit">°C</span></span>
+          <span class="temp-meta">
+            <span class="temp-caption">Tctl 封装温度</span>
+            <span class="temp-sub">CCD1 <b id="cpuCcd">--</b></span>
+          </span>
+        </div>
+        <div class="mini-metrics">
+          <span class="mini-metric">功耗 <b><span id="cpuPower">--</span><small>W</small></b></span>
+          <span class="mini-metric">负载 <b><span id="cpuLoad">--</span><small>%</small></b></span>
+        </div>
+        <div class="meter" id="cpuMeter" role="progressbar" aria-label="CPU 负载" aria-valuemin="0" aria-valuemax="100">
+          <span id="cpuMeterFill"></span>
+        </div>
+      </article>
+
+      <article class="card hw-card">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-gpu"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title">显卡</span>
+              <span class="status-dot tone-muted" id="gpuDot" title="显卡温度状态"></span>
+            </div>
+            <div class="hw-name" id="gpuName" title="">正在读取…</div>
+          </div>
+        </div>
+        <div class="temp-line">
+          <span class="temp-value" id="gpuTempWrap"><span class="temp-num" id="gpuTemp">--</span><span class="temp-unit">°C</span></span>
+          <span class="temp-meta">
+            <span class="temp-caption">核心温度</span>
+            <span class="temp-sub">Hot Spot <b id="gpuHotspot">--</b></span>
+          </span>
+        </div>
+        <div class="mini-metrics">
+          <span class="mini-metric">功耗 <b><span id="gpuPower">--</span><small>W</small></b></span>
+          <span class="mini-metric">负载 <b><span id="gpuLoad">--</span><small>%</small></b></span>
+        </div>
+        <div class="meter" id="gpuMeter" role="progressbar" aria-label="显卡负载" aria-valuemin="0" aria-valuemax="100">
+          <span id="gpuMeterFill"></span>
+        </div>
+      </article>
+
+      <article class="card hw-card">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-board"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title">主板与内存</span>
+              <span class="status-dot tone-muted" id="boardDot" title="主板温度状态"></span>
+            </div>
+            <div class="hw-name" id="boardName" title="">正在读取…</div>
+          </div>
+        </div>
+        <div class="board-stats">
+          <div class="board-stat"><span>System</span><b id="boardSystem">--</b></div>
+          <div class="board-stat"><span>VRM MOS</span><b id="boardVrm">--</b></div>
+          <div class="board-stat"><span>Socket</span><b id="boardSocket">--</b></div>
+        </div>
+        <div class="mem">
+          <div class="mem-head"><span>内存 <b id="memPct">--</b></span><span class="mem-usage" id="memUsage">-- / -- GB</span></div>
+          <div class="meter" id="memMeter" role="progressbar" aria-label="内存使用率" aria-valuemin="0" aria-valuemax="100">
+            <span id="memMeterFill"></span>
+          </div>
+        </div>
+      </article>
+
+      <article class="card hw-card">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-hard-drive"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title">存储与分区</span>
+              <span class="status-dot tone-muted" id="storageDot" title="硬盘温度状态"></span>
+            </div>
+            <div class="hw-name" id="storageSummary">正在读取…</div>
+          </div>
+        </div>
+        <div class="storage-section">
+          <div class="storage-section-head">
+            <span class="storage-section-title">硬盘温度</span>
+            <span class="storage-section-meta">注意 60°C · 告警 70°C</span>
+          </div>
+          <div class="storage-list" id="storageList">
+            <div class="storage-empty">正在读取…</div>
+          </div>
+        </div>
+        <div class="storage-section">
+          <div class="storage-section-head">
+            <span class="storage-section-title">分区剩余空间</span>
+            <span class="storage-section-meta" id="volumeSummary"></span>
+          </div>
+          <div class="volume-list" id="volumeList">
+            <div class="storage-empty">正在读取…</div>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="block" aria-labelledby="fansHeading">
+    <div class="block-head">
+      <div class="block-title">
+        <h2 id="fansHeading">风扇控制</h2>
+        <p>拖动滑块调节目标转速，松开后生效</p>
+      </div>
+      <label class="switch" for="showDisconnectedToggle">
+        <input type="checkbox" id="showDisconnectedToggle">
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span>显示未接线接口</span>
+      </label>
+    </div>
+    <div class="fan-grid" id="fanGrid"></div>
+  </section>
+  </div>
+
+  <div class="remote-view" id="remoteView" hidden>
+    <section class="alerts" id="remoteAlertRegion" aria-live="polite"></section>
+
+    <section class="remote-hero card" aria-label="远端设备状态">
+      <div class="remote-hero-main">
+        <span class="status-dot tone-muted" id="remoteStatusDot"></span>
+        <div class="remote-hero-text">
+          <div class="remote-hero-title">
+            <span id="remoteName">远端设备</span>
+            <span class="remote-hero-desc" id="remoteDesc"></span>
+          </div>
+          <p class="remote-hero-sub" id="remoteSub">正在通过 SSH 采集…</p>
+        </div>
+      </div>
+      <div class="remote-hero-actions">
+        <span class="ssh-chip" id="remoteSshChip">SSH · --</span>
+        <button type="button" class="btn btn-outline" id="remoteRefreshBtn">
+          <svg class="icon" aria-hidden="true"><use href="#icon-refresh"></use></svg>
+          <span id="remoteRefreshLabel">立即刷新</span>
+        </button>
+      </div>
+    </section>
+
+    <div class="hw-grid remote-grid">
+      <article class="card hw-card remote-card" aria-labelledby="remoteCpuTitle">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-cpu"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title" id="remoteCpuTitle">处理器与负载</span>
+              <span class="status-dot tone-muted" id="remoteCpuDot"></span>
+            </div>
+            <div class="hw-name" id="remoteCpuModel">--</div>
+          </div>
+        </div>
+        <div class="temp-line">
+          <span class="temp-value" id="remoteCpuTempWrap"><span class="temp-num" id="remoteCpuTemp">--</span><span class="temp-unit">°C</span></span>
+          <span class="temp-meta">
+            <span class="temp-caption">CPU 主温度</span>
+            <span class="temp-sub">占用 <b id="remoteCpuPctInline">--</b></span>
+          </span>
+        </div>
+        <div class="mini-metrics">
+          <span class="mini-metric">核心 <b><span id="remoteCores">--</span></b></span>
+          <span class="mini-metric">负载 <b><span id="remoteLoad1">--</span><small>/</small><span id="remoteLoad5">--</span><small>/</small><span id="remoteLoad15">--</span></b></span>
+        </div>
+        <div class="meter" id="remoteCpuMeter" role="progressbar" aria-label="CPU 占用" aria-valuemin="0" aria-valuemax="100">
+          <span id="remoteCpuMeterFill"></span>
+        </div>
+        <div class="hw-note" id="remoteUptime">运行时间 --</div>
+      </article>
+
+      <article class="card hw-card remote-card" aria-labelledby="remoteTempsTitle">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-thermometer"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title" id="remoteTempsTitle">温度探头与散热</span>
+            </div>
+            <div class="hw-name" id="remoteTempsSummary">--</div>
+          </div>
+        </div>
+        <div class="remote-temp-list" id="remoteTempList"><div class="storage-empty">正在读取…</div></div>
+        <div class="remote-fan-block">
+          <div class="remote-fan-title">风扇</div>
+          <div class="remote-fan-list" id="remoteFanList"><div class="storage-empty">正在读取…</div></div>
+        </div>
+      </article>
+
+      <article class="card hw-card remote-card" aria-labelledby="remoteMemTitle">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-memory"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title" id="remoteMemTitle">内存使用</span>
+              <span class="status-dot tone-muted" id="remoteMemDot"></span>
+            </div>
+            <div class="hw-name" id="remoteMemName">--</div>
+          </div>
+        </div>
+        <div class="temp-line">
+          <span class="temp-value remote-mem-pct"><span class="temp-num" id="remoteMemPct">--</span><span class="temp-unit">%</span></span>
+          <span class="temp-meta">
+            <span class="temp-caption">已用比例</span>
+            <span class="temp-sub" id="remoteMemUsage">-- / --</span>
+          </span>
+        </div>
+        <div class="meter" id="remoteMemMeter" role="progressbar" aria-label="内存使用率" aria-valuemin="0" aria-valuemax="100">
+          <span id="remoteMemMeterFill"></span>
+        </div>
+        <div class="remote-stat-grid">
+          <div class="board-stat"><span>剩余可用</span><b id="remoteMemFree">--</b></div>
+          <div class="board-stat"><span>总容量</span><b id="remoteMemTotal">--</b></div>
+        </div>
+      </article>
+
+      <article class="card hw-card remote-card" aria-labelledby="remoteDiskTitle">
+        <div class="hw-head">
+          <span class="hw-icon" aria-hidden="true"><svg class="icon"><use href="#icon-hard-drive"></use></svg></span>
+          <div class="hw-titles">
+            <div class="hw-title-row">
+              <span class="hw-title" id="remoteDiskTitle">磁盘温度与剩余空间</span>
+              <span class="status-dot tone-muted" id="remoteDiskDot"></span>
+            </div>
+            <div class="hw-name" id="remoteDiskSummary">--</div>
+          </div>
+        </div>
+        <div class="remote-storage-list" id="remoteStorageList"><div class="storage-empty">未获取到硬盘温度</div></div>
+        <div class="remote-volume-list" id="remoteVolumeList"><div class="storage-empty">正在读取…</div></div>
+      </article>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span class="foot-left">FanDesk <span id="versionText">v1.0.0</span> · 本地风扇控制台</span>
+    <span class="env-chips" id="envChips"></span>
+  </footer>
+</main>
+
+<div class="toasts" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+
+<dialog class="modal" id="exitDialog" aria-labelledby="exitDialogTitle">
+  <div class="modal-inner">
+    <div class="modal-head">
+      <span class="modal-icon" aria-hidden="true"><svg class="icon"><use href="#icon-power"></use></svg></span>
+      <div class="modal-title-wrap">
+        <h2 id="exitDialogTitle">退出 FanDesk？</h2>
+        <p>退出前会先将全部风扇恢复为 BIOS 默认控制，然后关闭后台服务与托盘图标。</p>
+      </div>
+    </div>
+    <ul class="modal-list">
+      <li><svg class="icon" aria-hidden="true"><use href="#icon-rotate"></use></svg>风扇控制将交还主板与显卡</li>
+      <li><svg class="icon" aria-hidden="true"><use href="#icon-activity"></use></svg>温度监控与风扇调节会立即停止</li>
+    </ul>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="exitCancelBtn">取消</button>
+      <button type="button" class="btn btn-solid-danger" id="exitConfirmBtn"><span id="exitConfirmLabel">恢复默认并退出</span></button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  const API_TOKEN = '__FANDESK_TOKEN__';
+  const POLL_INTERVAL_MS = 1500;
+  const REMOTE_POLL_INTERVAL_MS = 5000;
+  const REMOTE_REQUEST_TIMEOUT_MS = 10000;
+  const THEME_STORAGE_KEY = 'fandes.theme';
+  const DISCONNECTED_STORAGE_KEY = 'fandes.showDisconnected';
+  const MODE_ORDER = ['default', 'silent', 'balanced', 'cooling', 'custom'];
+  const MODE_FALLBACKS = {
+    default: { label: 'BIOS 默认', desc: '全部交还主板与显卡自动控制', icon: 'rotate' },
+    silent: { label: '静音模式', desc: '降低可调机箱风扇转速，CPU 与显卡保持自动', icon: 'moon' },
+    balanced: { label: '均衡模式', desc: '机箱风扇中低速均衡，CPU 与显卡保持自动', icon: 'sliders' },
+    cooling: { label: '强冷散热', desc: '提高全部风扇转速以强化高负载散热', icon: 'snowflake' },
+    custom: { label: '我的预设', desc: '已保存的自定义转速组合', icon: 'bookmark' }
+  };
+  const TONE_RANK = { muted: 0, ok: 1, warn: 2, danger: 3 };
+
+  const state = {
+    status: null,
+    connection: 'connecting',
+    everConnected: false,
+    offlineCount: 0,
+    receivedAt: 0,
+    polling: false,
+    pollTimer: null,
+    stopped: false,
+    activeMutations: 0,
+    mutationToken: 0,
+    modeBusy: false,
+    presetBusy: false,
+    exitBusy: false,
+    theme: 'light',
+    themeSynced: false,
+    showDisconnected: false,
+    fanCards: new Map(),
+    alertHtml: null,
+    modeSignature: null,
+    device: 'local',
+    remoteId: null,
+    remote: null,
+    remoteLoading: false,
+    remotePollTimer: null,
+    remoteRequestSeq: 0,
+    remoteHealth: {},
+    remoteAlertHtml: null,
+    deviceSwitchSignature: null
+  };
+
+  const dom = {};
+
+  function cacheDom() {
+    dom.connectionChip = document.getElementById('connectionChip');
+    dom.connectionText = document.getElementById('connectionText');
+    dom.themeToggle = document.getElementById('themeToggle');
+    dom.themeLabel = document.getElementById('themeLabel');
+    dom.themeIconUse = document.getElementById('themeIconUse');
+    dom.resetAllBtn = document.getElementById('resetAllBtn');
+    dom.exitBtn = document.getElementById('exitBtn');
+    dom.savePresetBtn = document.getElementById('savePresetBtn');
+    dom.savePresetLabel = document.getElementById('savePresetLabel');
+    dom.refreshBtn = document.getElementById('refreshBtn');
+    dom.updatedText = document.getElementById('updatedText');
+    dom.alertRegion = document.getElementById('alertRegion');
+    dom.modeGrid = document.getElementById('modeGrid');
+    dom.manualChip = document.getElementById('manualChip');
+    dom.showDisconnectedToggle = document.getElementById('showDisconnectedToggle');
+    dom.fanGrid = document.getElementById('fanGrid');
+    dom.toastRegion = document.getElementById('toastRegion');
+    dom.exitDialog = document.getElementById('exitDialog');
+    dom.exitCancelBtn = document.getElementById('exitCancelBtn');
+    dom.exitConfirmBtn = document.getElementById('exitConfirmBtn');
+    dom.exitConfirmLabel = document.getElementById('exitConfirmLabel');
+    dom.versionText = document.getElementById('versionText');
+    dom.envChips = document.getElementById('envChips');
+
+    dom.cpuName = document.getElementById('cpuName');
+    dom.cpuDot = document.getElementById('cpuDot');
+    dom.cpuTempWrap = document.getElementById('cpuTempWrap');
+    dom.cpuTemp = document.getElementById('cpuTemp');
+    dom.cpuCcd = document.getElementById('cpuCcd');
+    dom.cpuPower = document.getElementById('cpuPower');
+    dom.cpuLoad = document.getElementById('cpuLoad');
+    dom.cpuMeter = document.getElementById('cpuMeter');
+    dom.cpuMeterFill = document.getElementById('cpuMeterFill');
+
+    dom.gpuName = document.getElementById('gpuName');
+    dom.gpuDot = document.getElementById('gpuDot');
+    dom.gpuTempWrap = document.getElementById('gpuTempWrap');
+    dom.gpuTemp = document.getElementById('gpuTemp');
+    dom.gpuHotspot = document.getElementById('gpuHotspot');
+    dom.gpuPower = document.getElementById('gpuPower');
+    dom.gpuLoad = document.getElementById('gpuLoad');
+    dom.gpuMeter = document.getElementById('gpuMeter');
+    dom.gpuMeterFill = document.getElementById('gpuMeterFill');
+
+    dom.boardName = document.getElementById('boardName');
+    dom.boardDot = document.getElementById('boardDot');
+    dom.boardSystem = document.getElementById('boardSystem');
+    dom.boardVrm = document.getElementById('boardVrm');
+    dom.boardSocket = document.getElementById('boardSocket');
+    dom.memPct = document.getElementById('memPct');
+    dom.memUsage = document.getElementById('memUsage');
+    dom.memMeter = document.getElementById('memMeter');
+    dom.memMeterFill = document.getElementById('memMeterFill');
+
+    dom.storageDot = document.getElementById('storageDot');
+    dom.storageSummary = document.getElementById('storageSummary');
+    dom.storageList = document.getElementById('storageList');
+    dom.volumeList = document.getElementById('volumeList');
+    dom.volumeSummary = document.getElementById('volumeSummary');
+
+    dom.deviceSwitch = document.getElementById('deviceSwitch');
+    dom.localView = document.getElementById('localView');
+    dom.remoteView = document.getElementById('remoteView');
+    dom.remoteAlertRegion = document.getElementById('remoteAlertRegion');
+    dom.remoteName = document.getElementById('remoteName');
+    dom.remoteDesc = document.getElementById('remoteDesc');
+    dom.remoteSub = document.getElementById('remoteSub');
+    dom.remoteStatusDot = document.getElementById('remoteStatusDot');
+    dom.remoteSshChip = document.getElementById('remoteSshChip');
+    dom.remoteRefreshBtn = document.getElementById('remoteRefreshBtn');
+    dom.remoteRefreshLabel = document.getElementById('remoteRefreshLabel');
+    dom.remoteCpuModel = document.getElementById('remoteCpuModel');
+    dom.remoteCpuDot = document.getElementById('remoteCpuDot');
+    dom.remoteCpuTempWrap = document.getElementById('remoteCpuTempWrap');
+    dom.remoteCpuTemp = document.getElementById('remoteCpuTemp');
+    dom.remoteCpuPctInline = document.getElementById('remoteCpuPctInline');
+    dom.remoteCores = document.getElementById('remoteCores');
+    dom.remoteLoad1 = document.getElementById('remoteLoad1');
+    dom.remoteLoad5 = document.getElementById('remoteLoad5');
+    dom.remoteLoad15 = document.getElementById('remoteLoad15');
+    dom.remoteCpuMeter = document.getElementById('remoteCpuMeter');
+    dom.remoteCpuMeterFill = document.getElementById('remoteCpuMeterFill');
+    dom.remoteUptime = document.getElementById('remoteUptime');
+    dom.remoteTempsSummary = document.getElementById('remoteTempsSummary');
+    dom.remoteTempList = document.getElementById('remoteTempList');
+    dom.remoteFanList = document.getElementById('remoteFanList');
+    dom.remoteMemDot = document.getElementById('remoteMemDot');
+    dom.remoteMemName = document.getElementById('remoteMemName');
+    dom.remoteMemPct = document.getElementById('remoteMemPct');
+    dom.remoteMemUsage = document.getElementById('remoteMemUsage');
+    dom.remoteMemMeter = document.getElementById('remoteMemMeter');
+    dom.remoteMemMeterFill = document.getElementById('remoteMemMeterFill');
+    dom.remoteMemFree = document.getElementById('remoteMemFree');
+    dom.remoteMemTotal = document.getElementById('remoteMemTotal');
+    dom.remoteDiskDot = document.getElementById('remoteDiskDot');
+    dom.remoteDiskSummary = document.getElementById('remoteDiskSummary');
+    dom.remoteStorageList = document.getElementById('remoteStorageList');
+    dom.remoteVolumeList = document.getElementById('remoteVolumeList');
+  }
+
+  function iconMarkup(name, className = 'icon') {
+    return `<svg class="${className}" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function numberOf(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const numeric = Number(value);
+    return Number.isFinite(numeric) ? numeric : null;
+  }
+
+  function formatNumber(value, digits = 1) {
+    const numeric = numberOf(value);
+    return numeric === null ? null : numeric.toFixed(digits);
+  }
+
+  function formatInteger(value) {
+    const numeric = numberOf(value);
+    return numeric === null ? null : Math.round(numeric).toLocaleString('zh-CN');
+  }
+
+  function clamp(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function formatSizeGb(value) {
+    const numeric = numberOf(value);
+    if (numeric === null) return '--';
+    if (numeric < 1) return `${Math.round(numeric * 1024)} MB`;
+    return `${numeric.toFixed(1)} GB`;
+  }
+
+  function formatUptime(seconds) {
+    const total = Math.max(0, Math.floor(numberOf(seconds) || 0));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    if (days > 0) return `${days} 天 ${hours} 小时`;
+    if (hours > 0) return `${hours} 小时 ${minutes} 分`;
+    if (minutes > 0) return `${minutes} 分`;
+    return '不足 1 分钟';
+  }
+
+  function toneOfTemperature(value, warnAt, dangerAt) {
+    if (value === null) return 'muted';
+    if (value >= dangerAt) return 'danger';
+    if (value >= warnAt) return 'warn';
+    return 'ok';
+  }
+
+  function worstTone(tones) {
+    return tones.reduce((worst, tone) => {
+      return TONE_RANK[tone] > TONE_RANK[worst] ? tone : worst;
+    }, 'muted');
+  }
+
+  function applyTone(element, tone) {
+    element.classList.remove('tone-ok', 'tone-warn', 'tone-danger', 'tone-muted');
+    element.classList.add(`tone-${tone}`);
+  }
+
+  function setMeter(fillElement, meterElement, percentValue) {
+    const percent = numberOf(percentValue);
+    fillElement.style.width = percent === null ? '0%' : `${clamp(percent, 0, 100)}%`;
+    if (percent === null) {
+      meterElement.removeAttribute('aria-valuenow');
+    } else {
+      meterElement.setAttribute('aria-valuenow', String(Math.round(percent)));
+    }
+  }
+
+  function isStatusPayload(data) {
+    return Boolean(data) && typeof data === 'object' && (Array.isArray(data.fans) || Boolean(data.hardware));
+  }
+
+  function humanizeError(error, fallback) {
+    if (error && typeof error.message === 'string' && error.message.trim()) {
+      return error.message;
+    }
+    return fallback;
+  }
+
+  async function requestJson(path, options = {}) {
+    const timeoutMs = Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : 5000;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
+    const requestOptions = {
+      method: options.method || 'GET',
+      headers: {
+        'Accept': 'application/json',
+        'X-FanDesk-Token': API_TOKEN
+      },
+      cache: 'no-store',
+      signal: controller.signal
+    };
+    try {
+      if (options.body !== undefined) {
+        requestOptions.headers['Content-Type'] = 'application/json; charset=utf-8';
+        requestOptions.body = JSON.stringify(options.body);
+      }
+
+      let response;
+      try {
+        response = await fetch(path, requestOptions);
+      } catch (networkError) {
+        if (networkError && networkError.name === 'AbortError') {
+          throw new Error('请求超时，请检查服务状态');
+        }
+        throw new Error('无法连接后端服务');
+      }
+
+      let rawText;
+      try {
+        rawText = await response.text();
+      } catch (readError) {
+        if (readError && readError.name === 'AbortError') {
+          throw new Error('请求超时，请检查服务状态');
+        }
+        throw new Error('无法读取后端响应');
+      }
+
+      let data = null;
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch (parseError) {
+          if (response.ok) {
+            throw new Error('后端返回了无法解析的数据');
+          }
+        }
+      }
+
+      if (!response.ok) {
+        throw new Error(data && data.error ? data.error : `请求失败（HTTP ${response.status}）`);
+      }
+      if (data && data.ok === false && !options.allowOkFalse) {
+        throw new Error(data.error || '操作未完成');
+      }
+      return data;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+  }
+
+  function showToast(message, kind = 'info') {
+    const iconByKind = {
+      success: 'check-circle',
+      error: 'x-circle',
+      warn: 'alert-triangle',
+      info: 'info'
+    };
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.dataset.kind = kind;
+    toast.innerHTML = `${iconMarkup(iconByKind[kind] || 'info', 'icon toast-icon')}<span class="toast-text"></span>`;
+    toast.querySelector('.toast-text').textContent = message;
+    dom.toastRegion.appendChild(toast);
+
+    while (dom.toastRegion.children.length > 4) {
+      dom.toastRegion.firstElementChild.remove();
+    }
+
+    const timer = window.setTimeout(() => removeToast(toast), 3200);
+    toast.addEventListener('click', () => {
+      window.clearTimeout(timer);
+      removeToast(toast);
+    });
+  }
+
+  function removeToast(toast) {
+    if (!toast.isConnected) return;
+    toast.classList.add('is-leaving');
+    window.setTimeout(() => toast.remove(), 180);
+  }
+
+  function updateThemeUi() {
+    const isDark = state.theme === 'dark';
+    dom.themeIconUse.setAttribute('href', isDark ? '#icon-moon' : '#icon-sun');
+    dom.themeLabel.textContent = isDark ? '深色' : '浅色';
+    const targetLabel = isDark ? '浅色' : '深色';
+    dom.themeToggle.setAttribute('aria-label', `当前${isDark ? '深色' : '浅色'}主题，切换到${targetLabel}主题`);
+    dom.themeToggle.title = `切换到${targetLabel}主题`;
+  }
+
+  function applyTheme(theme, options = {}) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    if (options.persist !== false) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, state.theme);
+      } catch (error) {
+        /* 忽略存储失败 */
+      }
+    }
+    updateThemeUi();
+  }
+
+  async function toggleTheme() {
+    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+    state.themeSynced = true;
+    applyTheme(nextTheme);
+
+    if (state.connection !== 'online') return;
+
+    try {
+      await requestJson('/api/theme', { method: 'POST', body: { theme: nextTheme } });
+    } catch (error) {
+      showToast('主题已切换，但未能同步到后台服务', 'warn');
+    }
+  }
+
+  function syncThemeFromStatus(status) {
+    if (state.themeSynced) return;
+    const backendTheme = status && status.theme;
+    if (backendTheme !== 'light' && backendTheme !== 'dark') return;
+    state.themeSynced = true;
+    if (backendTheme !== state.theme) {
+      applyTheme(backendTheme);
+    }
+  }
+
+  function updateConnectionUi() {
+    const labels = {
+      connecting: '连接中…',
+      online: '实时监控中',
+      offline: '后端未连接',
+      exited: '服务已退出'
+    };
+    dom.connectionChip.dataset.state = state.connection;
+    dom.connectionText.textContent = labels[state.connection] || '连接中…';
+    if (state.connection === 'offline') {
+      document.title = 'FanDesk — 后端未连接';
+    } else if (state.connection === 'exited') {
+      document.title = 'FanDesk — 服务已退出';
+    } else {
+      document.title = 'FanDesk — 风扇与硬件监控';
+    }
+  }
+
+  function updateActionAvailability() {
+    const isOnline = state.connection === 'online' && !state.stopped;
+    dom.resetAllBtn.disabled = !isOnline || state.modeBusy;
+    dom.exitBtn.disabled = !isOnline || state.modeBusy || state.exitBusy;
+    dom.savePresetBtn.disabled = !isOnline || state.presetBusy || state.modeBusy;
+    dom.savePresetLabel.textContent = state.presetBusy ? '正在保存…' : '保存当前为我的预设';
+    dom.refreshBtn.disabled = state.stopped || state.exitBusy;
+    dom.remoteRefreshBtn.disabled = state.stopped || state.remoteLoading;
+  }
+
+  function updateUpdatedText() {
+    if (state.connection === 'offline') {
+      dom.updatedText.textContent = state.status
+        ? `连接中断 · 上次数据 ${formatClock(state.receivedAt)}`
+        : '等待后端服务';
+      return;
+    }
+    if (state.connection === 'connecting') {
+      dom.updatedText.textContent = '正在获取设备数据…';
+      return;
+    }
+    if (state.connection === 'exited') {
+      dom.updatedText.textContent = '服务已退出';
+      return;
+    }
+    if (!state.status) return;
+    const serverTime = Date.parse(state.status.timestamp);
+    const displayTime = Number.isFinite(serverTime) ? serverTime : state.receivedAt;
+    dom.updatedText.textContent = `${formatClock(displayTime)} 更新 · 每 1.5 秒自动刷新`;
+  }
+
+  function formatClock(timestamp) {
+    if (!timestamp) return '--:--:--';
+    try {
+      return new Date(timestamp).toLocaleTimeString('zh-CN', {
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    } catch (error) {
+      return '--:--:--';
+    }
+  }
+
+  function applyStatus(status) {
+    state.status = status;
+    state.receivedAt = Date.now();
+    syncThemeFromStatus(status);
+    updateConnectionUi();
+    renderModes();
+    renderAlerts();
+    renderHardware();
+    renderFans();
+    renderMeta();
+    ensureRemoteSelection();
+    renderDeviceSwitch();
+    updateUpdatedText();
+    updateActionAvailability();
+  }
+
+  function getRemoteHosts() {
+    const hosts = state.status && Array.isArray(state.status.remoteHosts) ? state.status.remoteHosts : [];
+    return hosts.filter((host) => host && typeof host === 'object' && host.id);
+  }
+
+  function findRemoteHost(remoteId) {
+    return getRemoteHosts().find((host) => host.id === remoteId) || null;
+  }
+
+  function ensureRemoteSelection() {
+    if (state.device !== 'remote') return;
+    if (findRemoteHost(state.remoteId)) return;
+    state.device = 'local';
+    state.remoteId = null;
+    state.remote = null;
+    state.remoteLoading = false;
+    stopRemotePolling();
+    updateDeviceView();
+  }
+
+  function setDevice(device, remoteId) {
+    if (device === 'remote') {
+      const host = findRemoteHost(remoteId);
+      if (!host) return;
+      if (state.device === 'remote' && state.remoteId === remoteId) return;
+      state.device = 'remote';
+      state.remoteId = remoteId;
+      state.remote = null;
+      state.remoteLoading = false;
+      state.remoteAlertHtml = null;
+      stopRemotePolling();
+      updateDeviceView();
+      refreshRemote();
+      return;
+    }
+
+    if (state.device === 'local') return;
+    state.device = 'local';
+    state.remoteId = null;
+    state.remote = null;
+    state.remoteLoading = false;
+    stopRemotePolling();
+    updateDeviceView();
+  }
+
+  function updateDeviceView() {
+    const isRemote = state.device === 'remote';
+    dom.localView.hidden = isRemote;
+    dom.remoteView.hidden = !isRemote;
+    renderDeviceSwitch();
+    if (isRemote) {
+      renderRemote();
+    } else if (state.status) {
+      updateUpdatedText();
+    }
+  }
+
+  function renderDeviceSwitch() {
+    const hosts = getRemoteHosts();
+    dom.deviceSwitch.hidden = hosts.length === 0;
+
+    const localTone = state.connection === 'online' ? 'ok' : (state.connection === 'connecting' ? 'warn' : 'danger');
+    const localTitle = state.connection === 'online' ? '本机 FanDesk 服务运行中' : '本机 FanDesk 服务未连接';
+    const rawLocalHostName = state.status ? state.status.localHostName : '';
+    const localHostName = typeof rawLocalHostName === 'string' && rawLocalHostName.trim()
+      ? rawLocalHostName.trim()
+      : '本机';
+    const parts = [{ kind: 'local', id: '', label: localHostName, tone: localTone, title: localTitle }];
+
+    hosts.forEach((host) => {
+      const health = state.remoteHealth[host.id];
+      let tone = 'muted';
+      let title = `${host.host || ''} · 尚未连接`;
+      if (health) {
+        tone = health.ok ? 'ok' : 'danger';
+        title = `${host.host || ''} · ${health.ok ? '在线' : '离线'}`;
+      }
+      parts.push({ kind: 'remote', id: host.id, label: host.name || host.id, tone, title });
+    });
+
+    const activeKey = state.device === 'remote' ? `remote:${state.remoteId}` : 'local';
+    const signature = parts
+      .map((part) => [part.kind, part.id, part.label, part.tone, part.title].join('\u0001'))
+      .concat([activeKey, localHostName])
+      .join('\u0002');
+    if (signature === state.deviceSwitchSignature) return;
+    state.deviceSwitchSignature = signature;
+
+    dom.deviceSwitch.innerHTML = parts.map((part) => {
+      const key = part.kind === 'local' ? 'local' : `remote:${part.id}`;
+      const isActive = key === activeKey;
+      const dataAttributes = part.kind === 'local'
+        ? 'data-device="local"'
+        : `data-device="remote" data-remote-id="${escapeHtml(part.id)}"`;
+      return `<button type="button" class="device-tab${isActive ? ' is-active' : ''}" role="tab" aria-selected="${isActive ? 'true' : 'false'}" ${dataAttributes} title="${escapeHtml(part.title)}"><span class="status-dot tone-${part.tone}"></span>${escapeHtml(part.label)}</button>`;
+    }).join('');
+  }
+
+  function stopRemotePolling() {
+    window.clearTimeout(state.remotePollTimer);
+    state.remotePollTimer = null;
+  }
+
+  function scheduleRemotePoll() {
+    window.clearTimeout(state.remotePollTimer);
+    if (state.stopped || state.device !== 'remote') return;
+    state.remotePollTimer = window.setTimeout(() => refreshRemote(), REMOTE_POLL_INTERVAL_MS);
+  }
+
+  function updateRemoteRefreshState() {
+    const isBusy = state.remoteLoading;
+    const hasError = Boolean(state.remote) && state.remote.ok === false;
+    dom.remoteRefreshBtn.disabled = isBusy || state.stopped;
+    dom.remoteRefreshBtn.classList.toggle('is-spinning', isBusy);
+    dom.remoteRefreshLabel.textContent = isBusy ? '正在刷新…' : (hasError ? '重试连接' : '立即刷新');
+  }
+
+  async function refreshRemote(options = {}) {
+    if (state.device !== 'remote' || state.stopped || state.remoteLoading) return;
+    const remoteId = state.remoteId;
+    if (!remoteId) return;
+
+    const forceRefresh = options.refresh === true;
+    state.remoteLoading = true;
+    state.remoteRequestSeq += 1;
+    const requestSeq = state.remoteRequestSeq;
+    window.clearTimeout(state.remotePollTimer);
+    updateRemoteRefreshState();
+    renderRemote();
+
+    const query = `/api/remote?id=${encodeURIComponent(remoteId)}${forceRefresh ? '&refresh=1' : ''}`;
+    try {
+      const data = await requestJson(query, {
+        timeoutMs: REMOTE_REQUEST_TIMEOUT_MS,
+        allowOkFalse: true
+      });
+      if (state.stopped || state.device !== 'remote' || state.remoteId !== remoteId || requestSeq !== state.remoteRequestSeq) return;
+      state.remote = data;
+      state.remoteHealth[remoteId] = { ok: !(data && data.ok === false), at: Date.now() };
+    } catch (error) {
+      if (state.stopped || state.device !== 'remote' || state.remoteId !== remoteId || requestSeq !== state.remoteRequestSeq) return;
+      const host = findRemoteHost(remoteId);
+      state.remote = {
+        ok: false,
+        id: remoteId,
+        name: (host && host.name) || remoteId,
+        host: (host && host.host) || '',
+        desc: (host && host.desc) || '',
+        error: humanizeError(error, '无法连接远端设备')
+      };
+      state.remoteHealth[remoteId] = { ok: false, at: Date.now() };
+    } finally {
+      if (requestSeq === state.remoteRequestSeq) {
+        state.remoteLoading = false;
+        if (state.device === 'remote' && state.remoteId === remoteId) {
+          renderRemote();
+          renderDeviceSwitch();
+          scheduleRemotePoll();
+        }
+        updateRemoteRefreshState();
+      }
+    }
+  }
+
+  function renderRemote() {
+    if (state.device !== 'remote') return;
+    const host = findRemoteHost(state.remoteId);
+    const data = state.remote;
+    const isLoading = state.remoteLoading && !data;
+    const hasError = Boolean(data) && data.ok === false;
+
+    dom.remoteName.textContent = (data && data.name) || (host && host.name) || '远端设备';
+    dom.remoteDesc.textContent = (data && data.desc) || (host && host.desc) || '';
+    applyTone(dom.remoteStatusDot, isLoading ? 'warn' : (hasError ? 'danger' : (data ? 'ok' : 'muted')));
+
+    if (isLoading) {
+      dom.remoteSub.textContent = '正在通过 SSH 采集远端数据…';
+    } else if (hasError) {
+      dom.remoteSub.textContent = '连接失败，将每 5 秒自动重试';
+    } else if (data) {
+      const system = data.system || {};
+      const summaryParts = [];
+      if (system.hostname) summaryParts.push(system.hostname);
+      if (system.os) summaryParts.push(system.os);
+      summaryParts.push('每 5 秒自动刷新');
+      dom.remoteSub.textContent = summaryParts.join(' · ');
+    } else {
+      dom.remoteSub.textContent = '准备连接…';
+    }
+
+    const hostAddress = (data && data.host) || (host && host.host) || '--';
+    if (isLoading) {
+      dom.remoteSshChip.textContent = `SSH · ${hostAddress}`;
+      dom.remoteSshChip.className = 'ssh-chip is-loading';
+    } else if (hasError) {
+      dom.remoteSshChip.textContent = `SSH · ${hostAddress} · 离线`;
+      dom.remoteSshChip.className = 'ssh-chip is-offline';
+    } else if (data) {
+      const latency = numberOf(data.latencyMs);
+      dom.remoteSshChip.textContent = latency === null
+        ? `SSH · ${hostAddress}`
+        : `SSH · ${hostAddress} · ${Math.round(latency)}ms`;
+      dom.remoteSshChip.className = 'ssh-chip';
+    } else {
+      dom.remoteSshChip.textContent = `SSH · ${hostAddress}`;
+      dom.remoteSshChip.className = 'ssh-chip';
+    }
+
+    renderRemoteAlerts(data, isLoading, hasError);
+    renderRemoteCards(hasError ? null : data);
+    updateRemoteRefreshState();
+  }
+
+  function renderRemoteAlerts(data, isLoading, hasError) {
+    let html = '';
+
+    if (isLoading) {
+      html = `
+        <div class="alert alert-neutral">
+          <span class="spinner" aria-hidden="true"></span>
+          <div class="alert-body">
+            <span class="alert-title">正在连接远端设备…</span>
+            <span class="alert-detail">通过本机 ssh.exe 读取温度、负载、内存与磁盘剩余空间</span>
+          </div>
+        </div>`;
+    } else if (hasError) {
+      const message = (data && data.error) || 'SSH 连接失败，请检查设备电源与网络。';
+      html = `
+        <div class="alert alert-danger" role="status">
+          ${iconMarkup('wifi-off', 'icon alert-icon')}
+          <div class="alert-body">
+            <span class="alert-title">远端设备离线</span>
+            <span class="alert-detail">${escapeHtml(message)}</span>
+          </div>
+          <button type="button" class="btn-mini alert-retry" data-remote-action="retry">重试连接</button>
+        </div>`;
+    } else if (data) {
+      const alerts = Array.isArray(data.alerts) ? data.alerts.filter(Boolean) : [];
+      const issues = alerts.filter((alert) => alert.level !== 'ok');
+      if (issues.length > 0) {
+        html = issues.map((issue) => {
+          const level = issue.level === 'danger' ? 'danger' : 'warn';
+          const iconName = level === 'danger' ? 'shield-alert' : 'alert-triangle';
+          const detail = issue.detail ? `<span class="alert-detail">${escapeHtml(issue.detail)}</span>` : '';
+          return `
+            <div class="alert alert-${level}" role="status">
+              ${iconMarkup(iconName, 'icon alert-icon')}
+              <div class="alert-body">
+                <span class="alert-title">${escapeHtml(issue.title || (level === 'danger' ? '远端异常' : '远端需要注意'))}</span>
+                ${detail}
+              </div>
+            </div>`;
+        }).join('');
+      } else {
+        const okAlert = alerts.find((alert) => alert.level === 'ok');
+        html = `
+          <div class="alert alert-ok" role="status">
+            ${iconMarkup('check-circle', 'icon alert-icon')}
+            <div class="alert-body">
+              <span class="alert-title">${escapeHtml((okAlert && okAlert.title) || '远端设备运行正常')}</span>
+              <span class="alert-detail">${escapeHtml((okAlert && okAlert.detail) || '温度、内存与磁盘空间均在安全范围。')}</span>
+            </div>
+          </div>`;
+      }
+    }
+
+    if (html !== state.remoteAlertHtml) {
+      state.remoteAlertHtml = html;
+      dom.remoteAlertRegion.innerHTML = html;
+    }
+  }
+
+  function renderRemoteCards(data) {
+    const hasData = Boolean(data) && data.ok !== false;
+    const system = (hasData && data.system) || {};
+    const temps = hasData && Array.isArray(data.temps) ? data.temps.filter((item) => item && typeof item === 'object') : [];
+    const fans = hasData && Array.isArray(data.fans) ? data.fans.filter((item) => item && typeof item === 'object') : [];
+    const memory = (hasData && data.memory) || {};
+    const storages = hasData && Array.isArray(data.storages) ? data.storages.filter((item) => item && typeof item === 'object') : [];
+    const volumes = hasData && Array.isArray(data.volumes) ? data.volumes.filter((item) => item && typeof item === 'object') : [];
+
+    dom.remoteCpuModel.textContent = system.cpuModel || '--';
+    dom.remoteCpuModel.title = system.cpuModel || '';
+    const primaryTemp = temps.find((item) => item.role === 'cpu') || temps[0] || null;
+    const cpuTemp = primaryTemp ? numberOf(primaryTemp.tempC) : null;
+    const cpuTone = renderTemperature(dom.remoteCpuTemp, dom.remoteCpuTempWrap, cpuTemp, 68, 80);
+    applyTone(dom.remoteCpuDot, cpuTone);
+    dom.remoteCores.textContent = system.cores ? String(system.cores) : '--';
+    const cpuPct = numberOf(system.cpuPct);
+    dom.remoteCpuPctInline.textContent = cpuPct === null ? '--' : `${formatNumber(cpuPct, 1)}%`;
+    setMeter(dom.remoteCpuMeterFill, dom.remoteCpuMeter, cpuPct);
+    dom.remoteLoad1.textContent = formatNumber(system.load1, 2) || '--';
+    dom.remoteLoad5.textContent = formatNumber(system.load5, 2) || '--';
+    dom.remoteLoad15.textContent = formatNumber(system.load15, 2) || '--';
+    const uptimeSeconds = numberOf(system.uptimeSec);
+    dom.remoteUptime.textContent = uptimeSeconds === null || uptimeSeconds <= 0
+      ? '运行时间 --'
+      : `已连续运行 ${formatUptime(uptimeSeconds)}`;
+
+    if (temps.length === 0) {
+      dom.remoteTempsSummary.textContent = '未读取到温度';
+      dom.remoteTempList.innerHTML = '<div class="storage-empty">未读取到温度探头</div>';
+    } else {
+      dom.remoteTempsSummary.textContent = `${temps.length} 个探头`;
+      dom.remoteTempList.innerHTML = temps.map((temp) => {
+        const value = numberOf(temp.tempC);
+        const isBoard = String(temp.role || '').toLowerCase() === 'board';
+        const tone = isBoard ? toneOfTemperature(value, 70, 85) : toneOfTemperature(value, 68, 80);
+        const label = temp.label || '温度探头';
+        return `
+          <div class="remote-temp-row">
+            <span class="status-dot tone-${tone}" aria-hidden="true"></span>
+            <span class="remote-temp-label" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+            <span class="remote-temp-value tone-${tone}">${value === null ? '--' : `${formatNumber(value, 1)}°C`}</span>
+          </div>`;
+      }).join('');
+    }
+
+    if (fans.length === 0 || fans.every((fan) => !numberOf(fan.rpm))) {
+      dom.remoteFanList.innerHTML = '<div class="remote-passive">被动散热 / 无活动风扇</div>';
+    } else {
+      dom.remoteFanList.innerHTML = fans.map((fan) => {
+        const rpm = numberOf(fan.rpm);
+        const label = fan.label || '风扇';
+        return `
+          <div class="remote-fan-row" title="${escapeHtml(label)}">
+            <span>${escapeHtml(label)}</span>
+            <b>${rpm === null ? '--' : `${formatInteger(rpm)} RPM`}</b>
+          </div>`;
+      }).join('');
+    }
+
+    const memoryTotal = numberOf(memory.totalGb);
+    const memoryUsed = numberOf(memory.usedGb);
+    const memoryFree = numberOf(memory.freeGb);
+    let memoryPct = numberOf(memory.loadPct);
+    if (memoryPct === null && memoryUsed !== null && memoryTotal !== null && memoryTotal > 0) {
+      memoryPct = (memoryUsed / memoryTotal) * 100;
+    }
+    dom.remoteMemName.textContent = system.hostname ? `${system.hostname} 物理内存` : '物理内存';
+    dom.remoteMemPct.textContent = memoryPct === null ? '--' : formatNumber(memoryPct, 1);
+    dom.remoteMemUsage.textContent = memoryUsed === null || memoryTotal === null
+      ? '-- / --'
+      : `${formatSizeGb(memoryUsed)} / ${formatSizeGb(memoryTotal)}`;
+    dom.remoteMemFree.textContent = formatSizeGb(memoryFree);
+    dom.remoteMemTotal.textContent = formatSizeGb(memoryTotal);
+    setMeter(dom.remoteMemMeterFill, dom.remoteMemMeter, memoryPct);
+    applyTone(dom.remoteMemDot, memoryPct === null ? 'muted' : (memoryPct >= 97 ? 'danger' : (memoryPct >= 90 ? 'warn' : 'ok')));
+
+    let diskTone = 'muted';
+    if (storages.length === 0) {
+      dom.remoteDiskSummary.textContent = '未获取到硬盘温度';
+      dom.remoteStorageList.classList.add('is-empty');
+      dom.remoteStorageList.innerHTML = '<div class="storage-empty">未获取到硬盘温度（可能缺少 smartctl 或权限）</div>';
+    } else {
+      dom.remoteStorageList.classList.remove('is-empty');
+      dom.remoteDiskSummary.textContent = `${storages.length} 块硬盘`;
+      dom.remoteStorageList.innerHTML = storages.map((storage) => {
+        const value = numberOf(storage.tempC);
+        const tone = toneOfTemperature(value, 60, 75);
+        if (TONE_RANK[tone] > TONE_RANK[diskTone]) diskTone = tone;
+        const label = storage.name || '存储设备';
+        return `
+          <div class="remote-storage-row">
+            <span class="status-dot tone-${tone}" aria-hidden="true"></span>
+            <span class="remote-storage-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+            <span class="remote-storage-temp tone-${tone}">${value === null ? '--' : `${formatNumber(value, 1)}°C`}</span>
+          </div>`;
+      }).join('');
+    }
+
+    if (volumes.length === 0) {
+      dom.remoteVolumeList.innerHTML = '<div class="storage-empty">未读取到磁盘分区</div>';
+    } else {
+      dom.remoteVolumeList.innerHTML = volumes.map((volume) => {
+        const usedPct = numberOf(volume.usedPct);
+        const freePct = usedPct === null ? 100 : 100 - usedPct;
+        const tone = freePct < 8 ? 'danger' : (freePct < 15 ? 'warn' : 'ok');
+        if (TONE_RANK[tone] > TONE_RANK[diskTone]) diskTone = tone;
+        const mount = volume.mount || '--';
+        const label = volume.label ? `· ${volume.label}` : '';
+        const labelMarkup = label ? ` <span class="remote-volume-sub">${escapeHtml(label)}</span>` : '';
+        return `
+          <div class="remote-volume-item tone-${tone}">
+            <div class="remote-volume-line">
+              <span class="remote-volume-name" title="${escapeHtml(`${mount} ${label}`.trim())}"><b>${escapeHtml(mount)}</b>${labelMarkup}</span>
+              <span class="remote-volume-free">剩 ${formatSizeGb(volume.freeGb)} / ${formatSizeGb(volume.totalGb)}</span>
+            </div>
+            <div class="volume-meta"><span>已用 ${usedPct === null ? '--' : `${formatNumber(usedPct, 1)}%`}</span><span>剩余 ${formatNumber(freePct, 1)}%</span></div>
+            <div class="meter volume-meter" role="progressbar" aria-label="${escapeHtml(mount)} 占用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPct === null ? 0 : Math.round(clamp(usedPct, 0, 100))}"><span style="width:${usedPct === null ? 0 : clamp(usedPct, 0, 100)}%"></span></div>
+          </div>`;
+      }).join('');
+    }
+    applyTone(dom.remoteDiskDot, diskTone);
+  }
+
+  function schedulePoll() {
+    window.clearTimeout(state.pollTimer);
+    if (state.stopped) return;
+    state.pollTimer = window.setTimeout(() => refreshStatus(), POLL_INTERVAL_MS);
+  }
+
+  function setManualRefreshBusy(isBusy) {
+    dom.refreshBtn.classList.toggle('is-spinning', isBusy);
+    if (isBusy) {
+      dom.refreshBtn.disabled = true;
+    } else {
+      updateActionAvailability();
+    }
+  }
+
+  async function refreshStatus(options = {}) {
+    const manual = options.manual === true;
+    if (state.polling || state.stopped) return;
+    if (state.activeMutations > 0) {
+      schedulePoll();
+      return;
+    }
+
+    state.polling = true;
+    window.clearTimeout(state.pollTimer);
+    const tokenAtStart = state.mutationToken;
+    if (manual) setManualRefreshBusy(true);
+
+    try {
+      const data = await requestJson('/api/status');
+      if (state.stopped) return;
+      if (!isStatusPayload(data)) {
+        throw new Error('状态数据格式不正确');
+      }
+      const wasOffline = state.connection === 'offline';
+      const hadConnectedBefore = state.everConnected;
+      state.connection = 'online';
+      state.everConnected = true;
+      state.offlineCount = 0;
+
+      if (wasOffline && hadConnectedBefore) {
+        showToast('已重新连接到 FanDesk 服务', 'success');
+      }
+
+      if (tokenAtStart !== state.mutationToken) {
+        updateConnectionUi();
+        updateActionAvailability();
+        return;
+      }
+
+      applyStatus(data);
+    } catch (error) {
+      if (state.stopped) return;
+      state.offlineCount += 1;
+      const wasOnline = state.connection === 'online';
+      state.connection = 'offline';
+      if (wasOnline) {
+        showToast('与 FanDesk 服务的连接已断开', 'error');
+      }
+      updateConnectionUi();
+      updateUpdatedText();
+      renderAlerts();
+      renderModes();
+      renderFans();
+      renderDeviceSwitch();
+      updateActionAvailability();
+    } finally {
+      state.polling = false;
+      if (manual) setManualRefreshBusy(false);
+      schedulePoll();
+    }
+  }
+
+  function getPreset(mode) {
+    const fallback = MODE_FALLBACKS[mode];
+    const preset = state.status && state.status.presets ? state.status.presets[mode] : null;
+    return {
+      label: (preset && preset.label) || fallback.label,
+      desc: (preset && preset.desc) || fallback.desc,
+      saved: Boolean(preset && preset.saved)
+    };
+  }
+
+  function renderModes() {
+    const activeMode = state.status ? state.status.activeMode : null;
+    const online = state.connection === 'online' && !state.stopped;
+    const presetParts = MODE_ORDER.map((mode) => {
+      const preset = getPreset(mode);
+      return [mode, preset.label, preset.desc, preset.saved].join('\u0001');
+    });
+    const signature = presetParts
+      .concat([activeMode, online, state.modeBusy])
+      .join('\u0002');
+
+    dom.manualChip.hidden = activeMode !== 'manual';
+
+    if (signature === state.modeSignature) return;
+    state.modeSignature = signature;
+    dom.modeGrid.dataset.busy = state.modeBusy ? 'true' : 'false';
+
+    dom.modeGrid.innerHTML = MODE_ORDER.map((mode) => {
+      const fallback = MODE_FALLBACKS[mode];
+      const preset = getPreset(mode);
+      const isSelected = activeMode === mode;
+      const isLocked = mode === 'custom' && !preset.saved;
+      const isDisabled = !online || state.modeBusy || isLocked;
+      const description = isLocked
+        ? '拖动下方风扇滑块后，点右上角保存'
+        : preset.desc;
+      const disabledAttribute = isDisabled ? ' disabled' : '';
+      const titleAttribute = isLocked ? ' title="拖动风扇滑块后保存，即可启用自定义预设"' : '';
+
+      return `
+        <button type="button" class="mode-card${isSelected ? ' is-selected' : ''}${isLocked ? ' is-locked' : ''}"
+          data-mode="${mode}" role="radio" aria-checked="${isSelected ? 'true' : 'false'}"${disabledAttribute}${titleAttribute}>
+          <span class="mode-top">
+            <span class="mode-icon">${iconMarkup(fallback.icon)}</span>
+            <span class="mode-label">${escapeHtml(preset.label)}</span>
+            ${isLocked ? '<span class="mini-tag">未保存</span>' : ''}
+          </span>
+          <span class="mode-desc">${escapeHtml(description)}</span>
+          <span class="mode-check" aria-hidden="true">${iconMarkup('check')}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function renderAlerts() {
+    let html = '';
+
+    if (state.connection === 'connecting' && !state.status) {
+      html = `
+        <div class="alert alert-neutral">
+          <span class="spinner" aria-hidden="true"></span>
+          <div class="alert-body">
+            <span class="alert-title">正在连接 FanDesk 服务…</span>
+            <span class="alert-detail">正在读取硬件传感器状态</span>
+          </div>
+        </div>`;
+    } else if (state.connection === 'exited') {
+      html = `
+        <div class="alert alert-neutral">
+          ${iconMarkup('power', 'icon alert-icon')}
+          <div class="alert-body">
+            <span class="alert-title">后台服务已退出</span>
+            <span class="alert-detail">风扇已恢复 BIOS 默认控制，可关闭此窗口。</span>
+          </div>
+        </div>`;
+    } else if (state.connection === 'offline') {
+      const offlineDetailParts = ['无法获取实时数据，界面会在后台自动重试。请确认 FanDesk 正在运行。'];
+      if (state.offlineCount > 3) {
+        offlineDetailParts.push('若已重启 FanDesk 且端口变化，请点击右下角托盘图标重新打开面板。');
+      }
+      html = `
+        <div class="alert alert-danger">
+          ${iconMarkup('wifi-off', 'icon alert-icon')}
+          <div class="alert-body">
+            <span class="alert-title">后端未连接</span>
+            <span class="alert-detail">${offlineDetailParts.join(' ')}</span>
+          </div>
+          <button type="button" class="btn-mini alert-retry" data-alert-action="retry">立即重试</button>
+        </div>`;
+    } else if (state.status) {
+      const alerts = Array.isArray(state.status.alerts) ? state.status.alerts.filter(Boolean) : [];
+      const issues = alerts.filter((alert) => alert.level !== 'ok');
+
+      const hasHighTemperatureAlert = alerts.some((alert) => {
+        return alert.level === 'danger'
+          || String(alert.title || '').includes('高温保护')
+          || String(alert.detail || '').includes('高温保护');
+      });
+
+      if (state.status.failSafeTriggered === true && !hasHighTemperatureAlert) {
+        issues.unshift({
+          level: 'danger',
+          title: 'Fail-Safe 保护已介入',
+          detail: state.status.failSafeReason || '风扇控制已自动回退到安全策略。'
+        });
+      }
+
+      if (issues.length > 0) {
+        html = issues.map((issue) => {
+          const level = issue.level === 'danger' ? 'danger' : 'warn';
+          const iconName = level === 'danger' ? 'shield-alert' : 'alert-triangle';
+          const title = issue.title || (level === 'danger' ? '检测到异常' : '需要注意');
+          const detail = issue.detail
+            ? `<span class="alert-detail">${escapeHtml(issue.detail)}</span>`
+            : '';
+          return `
+            <div class="alert alert-${level}" role="status">
+              ${iconMarkup(iconName, 'icon alert-icon')}
+              <div class="alert-body">
+                <span class="alert-title">${escapeHtml(title)}</span>
+                ${detail}
+              </div>
+            </div>`;
+        }).join('');
+      } else {
+        const okAlert = alerts.find((alert) => alert.level === 'ok');
+        const title = (okAlert && okAlert.title) || '硬件状态正常';
+        const detail = (okAlert && okAlert.detail) || '全部温度与风扇转速均在正常范围内';
+        html = `
+          <div class="alert alert-ok" role="status">
+            ${iconMarkup('check-circle', 'icon alert-icon')}
+            <div class="alert-body">
+              <span class="alert-title">${escapeHtml(title)}</span>
+              <span class="alert-detail">${escapeHtml(detail)}</span>
+            </div>
+          </div>`;
+      }
+    }
+
+    if (html !== state.alertHtml) {
+      state.alertHtml = html;
+      dom.alertRegion.innerHTML = html;
+    }
+  }
+
+  function renderTemperature(numberElement, wrapElement, value, warnAt, dangerAt) {
+    const tone = toneOfTemperature(value, warnAt, dangerAt);
+    numberElement.textContent = value === null ? '--' : formatNumber(value, 1);
+    wrapElement.classList.toggle('is-empty', value === null);
+    wrapElement.classList.remove('tone-warn', 'tone-danger');
+    if (tone === 'warn' || tone === 'danger') {
+      wrapElement.classList.add(`tone-${tone}`);
+    }
+    return tone;
+  }
+
+  function renderBoardStat(element, value, warnAt, dangerAt) {
+    const tone = toneOfTemperature(value, warnAt, dangerAt);
+    element.textContent = value === null ? '--' : `${formatNumber(value, 1)}°C`;
+    applyTone(element, tone);
+    return tone;
+  }
+
+  function renderHardware() {
+    const status = state.status;
+    const hardware = (status && status.hardware) || {};
+    const cpu = hardware.cpu || {};
+    const gpu = hardware.gpu || {};
+    const board = hardware.motherboard || {};
+    const memory = hardware.memory || {};
+    const storages = (Array.isArray(hardware.storages) ? hardware.storages : [])
+      .filter((storage) => storage && typeof storage === 'object');
+
+    dom.cpuName.textContent = cpu.name || '处理器';
+    dom.cpuName.title = cpu.name || '';
+    const cpuTemp = numberOf(cpu.tempTctl);
+    const cpuTone = renderTemperature(dom.cpuTemp, dom.cpuTempWrap, cpuTemp, 72, 82);
+    applyTone(dom.cpuDot, cpuTone);
+    const ccdTemp = numberOf(cpu.tempCcd);
+    dom.cpuCcd.textContent = ccdTemp === null ? '--' : `${formatNumber(ccdTemp, 1)}°C`;
+    dom.cpuPower.textContent = formatNumber(cpu.powerW, 1) || '--';
+    dom.cpuLoad.textContent = formatNumber(cpu.loadPct, 1) || '--';
+    setMeter(dom.cpuMeterFill, dom.cpuMeter, numberOf(cpu.loadPct));
+
+    dom.gpuName.textContent = gpu.name || '显卡';
+    dom.gpuName.title = gpu.name || '';
+    const gpuTemp = numberOf(gpu.tempCore);
+    const gpuTone = renderTemperature(dom.gpuTemp, dom.gpuTempWrap, gpuTemp, 70, 78);
+    applyTone(dom.gpuDot, gpuTone);
+    const hotspotTemp = numberOf(gpu.tempHotSpot);
+    dom.gpuHotspot.textContent = hotspotTemp === null ? '--' : `${formatNumber(hotspotTemp, 1)}°C`;
+    dom.gpuPower.textContent = formatNumber(gpu.powerW, 1) || '--';
+    dom.gpuLoad.textContent = formatNumber(gpu.loadPct, 1) || '--';
+    setMeter(dom.gpuMeterFill, dom.gpuMeter, numberOf(gpu.loadPct));
+
+    dom.boardName.textContent = board.name || '主板';
+    dom.boardName.title = board.name || '';
+    const boardTones = [
+      renderBoardStat(dom.boardSystem, numberOf(board.tempSystem), 55, 70),
+      renderBoardStat(dom.boardVrm, numberOf(board.tempVrm), 70, 80),
+      renderBoardStat(dom.boardSocket, numberOf(board.tempSocket), 55, 70)
+    ];
+    applyTone(dom.boardDot, worstTone(boardTones));
+
+    const memoryUsed = numberOf(memory.usedGb);
+    const memoryTotal = numberOf(memory.totalGb);
+    let memoryPercent = numberOf(memory.loadPct);
+    if (memoryPercent === null && memoryUsed !== null && memoryTotal !== null && memoryTotal > 0) {
+      memoryPercent = (memoryUsed / memoryTotal) * 100;
+    }
+    dom.memUsage.textContent = memoryUsed === null && memoryTotal === null
+      ? '-- / -- GB'
+      : `${formatNumber(memoryUsed, 1) || '--'} / ${formatNumber(memoryTotal, 1) || '--'} GB`;
+    dom.memPct.textContent = memoryPercent === null ? '--' : `${Math.round(memoryPercent)}%`;
+    setMeter(dom.memMeterFill, dom.memMeter, memoryPercent);
+
+    dom.storageSummary.textContent = storages.length > 0 ? `${storages.length} 个设备` : '未检测到设备';
+    let storageWorstTone = 'muted';
+    if (storages.length === 0) {
+      dom.storageList.innerHTML = '<div class="storage-empty">未检测到存储设备</div>';
+    } else {
+      dom.storageList.innerHTML = storages.map((storage) => {
+        const temperature = numberOf(storage.tempC) ?? numberOf(storage.tempCcd);
+        const tone = toneOfTemperature(temperature, 60, 70);
+        if (TONE_RANK[tone] > TONE_RANK[storageWorstTone]) {
+          storageWorstTone = tone;
+        }
+        const fullName = storage.name || '未知存储设备';
+        return `
+          <div class="storage-row">
+            <span class="status-dot tone-${tone}" aria-hidden="true"></span>
+            <span class="storage-name" title="${escapeHtml(fullName)}">${escapeHtml(shortenStorageName(fullName))}</span>
+            <span class="storage-temp tone-${tone}">${temperature === null ? '--' : `${formatNumber(temperature, 1)}°C`}</span>
+          </div>`;
+      }).join('');
+    }
+    applyTone(dom.storageDot, storageWorstTone);
+    renderLocalVolumes(hardware);
+  }
+
+  function renderLocalVolumes(hardware) {
+    const volumes = (Array.isArray(hardware.volumes) ? hardware.volumes : [])
+      .filter((volume) => volume && typeof volume === 'object');
+    dom.volumeSummary.textContent = volumes.length > 0 ? `${volumes.length} 个分区` : '';
+
+    if (volumes.length === 0) {
+      dom.volumeList.innerHTML = '<div class="storage-empty">未检测到固定磁盘分区</div>';
+      return;
+    }
+
+    dom.volumeList.innerHTML = volumes.map((volume) => {
+      const usedPct = numberOf(volume.usedPct);
+      const freePct = usedPct === null ? 100 : 100 - usedPct;
+      const tone = freePct < 8 ? 'danger' : (freePct < 15 ? 'warn' : 'ok');
+      const mount = volume.mount || '--';
+      const label = volume.label ? ` · ${volume.label}` : '';
+      return `
+        <div class="volume-row tone-${tone}">
+          <div class="volume-head">
+            <span class="volume-name" title="${escapeHtml(`${mount}${label}`)}"><b>${escapeHtml(mount)}</b>${escapeHtml(label)}</span>
+            <span class="volume-free">剩余 ${formatSizeGb(volume.freeGb)}</span>
+          </div>
+          <div class="volume-meta"><span>/ ${formatSizeGb(volume.totalGb)}</span><span>已用 ${usedPct === null ? '--' : `${formatNumber(usedPct, 1)}%`}</span></div>
+          <div class="meter volume-meter" role="progressbar" aria-label="${escapeHtml(mount)} 占用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${usedPct === null ? 0 : Math.round(clamp(usedPct, 0, 100))}">
+            <span style="width:${usedPct === null ? 0 : clamp(usedPct, 0, 100)}%"></span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  function shortenStorageName(name) {
+    const rawName = String(name || '').trim();
+    if (!rawName) return '未知存储设备';
+    const prefixes = [
+      'Samsung SSD', 'Samsung', 'Lexar SSD', 'Lexar', 'WD_BLACK', 'Western Digital', 'WDC',
+      'Crucial', 'Kingston', 'SK hynix', 'KIOXIA', 'Seagate', 'Toshiba', 'Intel', 'Micron'
+    ];
+    for (const prefix of prefixes) {
+      if (rawName.toLowerCase().startsWith(`${prefix.toLowerCase()} `)) {
+        const candidate = rawName.slice(prefix.length + 1).trim();
+        if (candidate.length >= 4) return candidate;
+      }
+    }
+    return rawName;
+  }
+
+  function renderMeta() {
+    const status = state.status;
+    if (!status) return;
+    dom.versionText.textContent = `v${status.version || '1.0.0'}`;
+    const chips = [];
+    chips.push(`<span class="env-chip"><span class="status-dot tone-${status.isAdmin ? 'ok' : 'warn'}"></span>${status.isAdmin ? '管理员权限' : '标准权限'}</span>`);
+    chips.push(`<span class="env-chip"><span class="status-dot tone-${status.pawnIoInstalled ? 'ok' : 'warn'}"></span>${status.pawnIoInstalled ? 'PawnIO 已就绪' : 'PawnIO 未安装'}</span>`);
+    dom.envChips.innerHTML = chips.join('');
+  }
+
+  function getFanState(fan) {
+    if (fan.connected === false) {
+      return { label: '未接线', tone: 'offline' };
+    }
+    const rawMode = String(fan.controlMode || '').toLowerCase();
+    if (rawMode.includes('stop') || rawMode.includes('off') || rawMode.includes('zero')) {
+      return { label: '已关闭', tone: 'off' };
+    }
+    if (rawMode.includes('default') || rawMode.includes('auto') || rawMode.includes('bios')) {
+      return { label: '自动', tone: 'auto' };
+    }
+    const percent = numberOf(fan.percent);
+    const rawRole = String(fan.role || '').toLowerCase();
+    const isZeroSpeedEligibleRole = !rawRole.includes('gpu')
+      && !rawRole.includes('cpu')
+      && !rawRole.includes('pump');
+    if (isZeroSpeedEligibleRole && rawMode.includes('software') && percent === 0) {
+      return { label: '已关闭', tone: 'off' };
+    }
+    return {
+      label: percent === null ? '手动' : `手动 ${Math.round(percent)}%`,
+      tone: 'manual'
+    };
+  }
+
+  function roleLabel(role) {
+    const rawRole = String(role || '').toLowerCase();
+    if (rawRole.includes('cpu')) return 'CPU';
+    if (rawRole.includes('pump')) return '水泵';
+    if (rawRole.includes('gpu')) return '显卡';
+    if (rawRole.includes('case')) return '机箱';
+    return '主板';
+  }
+
+  function fanKey(fan, index) {
+    return String(fan.controlId || fan.fanId || `${index}:${fan.label || fan.rawName || 'fan'}`);
+  }
+
+  function createFanCard(fan, key) {
+    const card = document.createElement('article');
+    card.className = 'fan-card';
+    card.dataset.fanKey = key;
+    card.innerHTML = `
+      <header class="fan-head">
+        <div class="fan-title-wrap">
+          <div class="fan-name-row">
+            <h3 class="fan-name">风扇</h3>
+            <span class="fan-glyph" aria-hidden="true">${iconMarkup('fan')}</span>
+          </div>
+          <div class="fan-tags">
+            <span class="role-badge">主板</span>
+            <span class="state-pill auto">自动</span>
+          </div>
+        </div>
+      </header>
+      <div class="fan-rpm">
+        <span class="rpm-value">--</span>
+        <span class="rpm-unit">RPM</span>
+        <span class="rpm-note" hidden></span>
+      </div>
+      <div class="fan-slider-block">
+        <div class="slider-top"><span>目标转速</span><span class="target-value">--</span></div>
+        <div class="slider-wrap">
+          <input class="fan-slider" type="range" min="0" max="100" step="1" value="0" aria-label="风扇转速">
+          <span class="noise-tick" hidden></span>
+        </div>
+        <div class="noise-caption" hidden><span class="noise-label">噪音线</span></div>
+      </div>
+      <div class="fan-bottom">
+        <div class="fan-actions">
+          <button type="button" class="btn-mini fan-stop">关闭风扇</button>
+          <span class="lock-note" hidden>${iconMarkup('lock')}<span class="lock-text">防过热保护</span></span>
+          <span class="actions-spacer"></span>
+          <button type="button" class="btn-mini fan-reset">恢复默认</button>
+        </div>
+        <p class="fan-hint"></p>
+      </div>`;
+
+    const ui = {
+      key,
+      card,
+      nameEl: card.querySelector('.fan-name'),
+      roleEl: card.querySelector('.role-badge'),
+      statePill: card.querySelector('.state-pill'),
+      rpmWrap: card.querySelector('.fan-rpm'),
+      rpmValue: card.querySelector('.rpm-value'),
+      rpmNote: card.querySelector('.rpm-note'),
+      slider: card.querySelector('.fan-slider'),
+      targetEl: card.querySelector('.target-value'),
+      tickEl: card.querySelector('.noise-tick'),
+      noiseCaption: card.querySelector('.noise-caption'),
+      noiseLabel: card.querySelector('.noise-label'),
+      stopBtn: card.querySelector('.fan-stop'),
+      resetBtn: card.querySelector('.fan-reset'),
+      lockNote: card.querySelector('.lock-note'),
+      lockText: card.querySelector('.lock-text'),
+      hintEl: card.querySelector('.fan-hint'),
+      glyph: card.querySelector('.fan-glyph'),
+      dragging: false,
+      pending: false,
+      controlId: '',
+      label: '风扇',
+      fanData: null
+    };
+
+    ui.slider.addEventListener('input', () => {
+      ui.dragging = true;
+      card.classList.add('is-editing');
+      const value = Number(ui.slider.value);
+      updateSliderFill(ui, value);
+      ui.targetEl.textContent = `${Math.round(value)}%`;
+      ui.targetEl.classList.remove('is-empty');
+    });
+
+    ui.slider.addEventListener('change', () => {
+      const percent = Number(ui.slider.value);
+      ui.dragging = false;
+      card.classList.remove('is-editing');
+      ui.targetEl.textContent = `${Math.round(percent)}%`;
+      submitFanPercent(ui, percent);
+    });
+
+    ui.stopBtn.addEventListener('click', () => submitFanAction(ui, 'stop'));
+    ui.resetBtn.addEventListener('click', () => submitFanAction(ui, 'default'));
+
+    return ui;
+  }
+
+  function updateSliderFill(ui, value) {
+    const min = Number(ui.slider.min) || 0;
+    const max = Number(ui.slider.max) || 100;
+    const ratio = max > min ? clamp((value - min) / (max - min), 0, 1) : 0;
+    ui.slider.style.setProperty('--slider-fill', `${ratio * 100}%`);
+  }
+
+  function updateFanCard(ui, fan) {
+    const connected = fan.connected !== false;
+    const isOnline = state.connection === 'online' && !state.stopped;
+    const controllable = connected && Boolean(fan.controlId) && isOnline;
+    const label = fan.label || fan.rawName || '未命名风扇';
+
+    ui.fanData = fan;
+    ui.controlId = fan.controlId || '';
+    ui.label = label;
+    ui.nameEl.textContent = label;
+    ui.nameEl.title = label;
+    ui.roleEl.textContent = roleLabel(fan.role);
+
+    const stateInfo = getFanState(fan);
+    ui.statePill.textContent = stateInfo.label;
+    ui.statePill.className = `state-pill ${stateInfo.tone}`;
+    ui.card.classList.toggle('is-offline', !connected);
+
+    const rpm = numberOf(fan.rpm);
+    if (rpm === null) {
+      ui.rpmValue.textContent = '--';
+      ui.rpmWrap.classList.add('is-empty');
+      ui.rpmNote.hidden = true;
+      ui.rpmNote.textContent = '';
+    } else {
+      ui.rpmValue.textContent = formatInteger(rpm);
+      ui.rpmWrap.classList.remove('is-empty');
+      if (rpm <= 0) {
+        ui.rpmNote.hidden = false;
+        ui.rpmNote.textContent = '· 已停转';
+      } else {
+        ui.rpmNote.hidden = true;
+        ui.rpmNote.textContent = '';
+      }
+    }
+
+    const percent = numberOf(fan.percent);
+    const spinPercent = percent === null ? 50 : clamp(percent, 0, 100);
+    const spinSeconds = 3.4 - (spinPercent / 100) * 1.8;
+    const spinValue = `${spinSeconds.toFixed(2)}s`;
+    if (ui.card.style.getPropertyValue('--fan-spin') !== spinValue) {
+      ui.card.style.setProperty('--fan-spin', spinValue);
+    }
+    ui.card.classList.toggle('is-stopped', !(rpm !== null && rpm > 0));
+
+    const minPercent = numberOf(fan.minPercent) ?? 0;
+    const maxPercentRaw = numberOf(fan.maxPercent) ?? 100;
+    const maxPercent = maxPercentRaw > minPercent ? maxPercentRaw : minPercent + 1;
+
+    if (!ui.dragging && !ui.pending) {
+      ui.slider.min = String(minPercent);
+      ui.slider.max = String(maxPercent);
+      const sliderValue = clamp(percent === null ? minPercent : percent, minPercent, maxPercent);
+      ui.slider.value = String(sliderValue);
+      updateSliderFill(ui, sliderValue);
+      if (percent === null) {
+        ui.targetEl.textContent = '--';
+        ui.targetEl.classList.add('is-empty');
+      } else {
+        ui.targetEl.textContent = `${Math.round(percent)}%`;
+        ui.targetEl.classList.remove('is-empty');
+      }
+    }
+
+    ui.slider.disabled = !controllable || ui.pending;
+    ui.slider.setAttribute('aria-label', `${label} 目标转速百分比`);
+
+    const noiseThreshold = numberOf(fan.noiseThreshold);
+    const hasNoiseThreshold = noiseThreshold !== null && maxPercent > minPercent;
+    ui.tickEl.hidden = !hasNoiseThreshold;
+    ui.noiseCaption.hidden = !hasNoiseThreshold;
+    if (hasNoiseThreshold) {
+      const ratio = clamp((noiseThreshold - minPercent) / (maxPercent - minPercent), 0, 1);
+      ui.tickEl.style.setProperty('--ratio', String(ratio));
+      ui.noiseCaption.style.setProperty('--ratio', String(ratio));
+      ui.noiseLabel.textContent = `${Math.round(noiseThreshold)}% 噪音线`;
+    }
+
+    const canStop = fan.canStop === true;
+    const rawRole = String(fan.role || '').toLowerCase();
+    const isGpuFan = rawRole.includes('gpu') || label.includes('显卡');
+    ui.stopBtn.textContent = isGpuFan ? '交还自动（零转速）' : '关闭风扇';
+    ui.stopBtn.title = isGpuFan ? '交还显卡自动控制（零转速）' : '停止该风扇转动';
+
+    const minPercentLabel = `${Math.round(minPercent)}%`;
+    let lockProtectionText = `防误停保护 · 最低 ${minPercentLabel}`;
+    if (rawRole.includes('pump')) {
+      lockProtectionText = `水泵保护 · 最低 ${minPercentLabel}`;
+    } else if (rawRole.includes('cpu')) {
+      lockProtectionText = `防过热保护 · 最低 ${minPercentLabel}`;
+    }
+
+    if (!connected) {
+      ui.stopBtn.hidden = true;
+      ui.resetBtn.hidden = true;
+      ui.lockNote.hidden = false;
+      ui.lockText.textContent = '未接线 · 该接口暂不可控制';
+    } else if (!isOnline) {
+      ui.stopBtn.hidden = true;
+      ui.resetBtn.hidden = true;
+      ui.lockNote.hidden = false;
+      ui.lockText.textContent = state.connection === 'exited' ? '服务已退出 · 暂不可控制' : '后端未连接 · 暂不可控制';
+    } else if (!ui.controlId) {
+      ui.stopBtn.hidden = true;
+      ui.resetBtn.hidden = true;
+      ui.lockNote.hidden = false;
+      ui.lockText.textContent = '该接口不支持调节';
+    } else {
+      ui.stopBtn.hidden = !canStop;
+      ui.resetBtn.hidden = false;
+      ui.lockNote.hidden = canStop;
+      if (!canStop) {
+        ui.lockText.textContent = lockProtectionText;
+      }
+      ui.stopBtn.disabled = ui.pending;
+      ui.resetBtn.disabled = ui.pending;
+    }
+
+    let hint = fan.hint || (connected ? '' : '该接口没有检测到风扇');
+    if (connected && isOnline && ui.controlId && !canStop && hint) {
+      const normalizeHint = (value) => String(value).replace(/[\s·，,。；;：:]/g, '');
+      if (normalizeHint(hint) === normalizeHint(lockProtectionText)) {
+        hint = '';
+      }
+    }
+    ui.hintEl.textContent = hint;
+    ui.hintEl.hidden = false;
+    ui.card.classList.toggle('is-pending', ui.pending);
+  }
+
+  function renderFans() {
+    const status = state.status;
+    const fans = (status && Array.isArray(status.fans) ? status.fans : [])
+      .filter((fan) => fan && typeof fan === 'object');
+    const visibleFans = fans
+      .map((fan, index) => ({ fan, key: fanKey(fan, index) }))
+      .filter((entry) => state.showDisconnected || entry.fan.connected !== false);
+    const visibleKeys = new Set(visibleFans.map((entry) => entry.key));
+
+    for (const [key, ui] of state.fanCards) {
+      if (!visibleKeys.has(key)) {
+        ui.card.remove();
+        state.fanCards.delete(key);
+      }
+    }
+
+    const existingEmpty = dom.fanGrid.querySelector('.fan-empty');
+    if (visibleFans.length === 0) {
+      for (const [, ui] of state.fanCards) {
+        ui.card.remove();
+      }
+      state.fanCards.clear();
+
+      let emptyTitle = '尚未发现风扇接口';
+      let emptyDetail = '确认 FanDesk 后台服务正在运行，然后点击手动刷新。';
+      if (state.connection === 'connecting' && !status) {
+        emptyTitle = '正在读取风扇接口…';
+        emptyDetail = '首次连接后会自动加载全部可控风扇。';
+      } else if (state.connection === 'offline') {
+        emptyTitle = '后端暂未连接';
+        emptyDetail = '连接恢复后，风扇控制卡片会自动出现。';
+      } else if (fans.length > 0 && !state.showDisconnected) {
+        emptyTitle = '没有已接线的风扇';
+        emptyDetail = '打开「显示未接线接口」可查看空置的风扇接口。';
+      }
+
+      const emptyHtml = `<div class="fan-empty"><strong>${emptyTitle}</strong><span>${emptyDetail}</span></div>`;
+      if (!existingEmpty || existingEmpty.innerHTML !== emptyHtml) {
+        if (existingEmpty) existingEmpty.remove();
+        dom.fanGrid.insertAdjacentHTML('beforeend', emptyHtml);
+      }
+      return;
+    }
+
+    if (existingEmpty) existingEmpty.remove();
+
+    visibleFans.forEach((entry, index) => {
+      let ui = state.fanCards.get(entry.key);
+      if (!ui) {
+        ui = createFanCard(entry.fan, entry.key);
+        state.fanCards.set(entry.key, ui);
+      }
+      updateFanCard(ui, entry.fan);
+      const elementAtIndex = dom.fanGrid.children[index];
+      if (elementAtIndex !== ui.card) {
+        dom.fanGrid.insertBefore(ui.card, elementAtIndex || null);
+      }
+    });
+  }
+
+  function markOnline() {
+    state.connection = 'online';
+    state.everConnected = true;
+  }
+
+  async function submitFanPercent(ui, percent) {
+    if (ui.pending) return;
+    if (state.connection !== 'online' || !ui.controlId) {
+      showToast('后端未连接，暂时无法调节风扇', 'error');
+      renderFans();
+      return;
+    }
+
+    const min = Number(ui.slider.min) || 0;
+    const max = Number(ui.slider.max) || 100;
+    const value = Math.round(clamp(percent, min, max));
+
+    state.activeMutations += 1;
+    state.mutationToken += 1;
+    ui.pending = true;
+    ui.card.classList.add('is-pending');
+    ui.slider.disabled = true;
+    ui.stopBtn.disabled = true;
+    ui.resetBtn.disabled = true;
+
+    try {
+      const data = await requestJson('/api/fan', {
+        method: 'POST',
+        body: { controlId: ui.controlId, action: 'set', percent: value }
+      });
+      if (state.stopped) return;
+      markOnline();
+      if (isStatusPayload(data)) {
+        applyStatus(data);
+      }
+      let actualPercent = value;
+      const matchedFan = Array.isArray(data && data.fans)
+        ? data.fans.find((fan) => fan && fan.controlId === ui.controlId)
+        : null;
+      const reportedPercent = matchedFan ? numberOf(matchedFan.percent) : null;
+      if (reportedPercent !== null) {
+        actualPercent = Math.round(reportedPercent);
+      }
+      showToast(`${ui.label} 目标转速设为 ${actualPercent}%`, 'success');
+    } catch (error) {
+      if (!state.stopped) showToast(humanizeError(error, '调节风扇失败'), 'error');
+    } finally {
+      state.activeMutations = Math.max(0, state.activeMutations - 1);
+      ui.pending = false;
+      ui.card.classList.remove('is-pending');
+      renderFans();
+      updateActionAvailability();
+    }
+  }
+
+  async function submitFanAction(ui, action) {
+    if (ui.pending) return;
+    if (state.connection !== 'online' || !ui.controlId) {
+      showToast('后端未连接，暂时无法控制风扇', 'error');
+      return;
+    }
+
+    state.activeMutations += 1;
+    state.mutationToken += 1;
+    ui.pending = true;
+    ui.card.classList.add('is-pending');
+    ui.slider.disabled = true;
+    ui.stopBtn.disabled = true;
+    ui.resetBtn.disabled = true;
+
+    try {
+      const data = await requestJson('/api/fan', {
+        method: 'POST',
+        body: { controlId: ui.controlId, action }
+      });
+      if (state.stopped) return;
+      markOnline();
+      if (isStatusPayload(data)) {
+        applyStatus(data);
+      }
+      const isGpuFan = String((ui.fanData && ui.fanData.role) || '').toLowerCase().includes('gpu')
+        || ui.label.includes('显卡');
+      const successText = action === 'stop'
+        ? (isGpuFan ? `${ui.label} 已进入零转速模式` : `${ui.label} 已关闭`)
+        : `${ui.label} 已恢复默认控制`;
+      showToast(successText, 'success');
+    } catch (error) {
+      if (!state.stopped) showToast(humanizeError(error, '风扇操作失败'), 'error');
+    } finally {
+      state.activeMutations = Math.max(0, state.activeMutations - 1);
+      ui.pending = false;
+      ui.card.classList.remove('is-pending');
+      renderFans();
+      updateActionAvailability();
+    }
+  }
+
+  async function selectMode(mode, successMessage) {
+    if (state.modeBusy || state.connection !== 'online' || state.stopped) return;
+    const preset = getPreset(mode);
+    if (mode === 'custom' && !preset.saved) return;
+
+    state.modeBusy = true;
+    state.activeMutations += 1;
+    state.mutationToken += 1;
+    renderModes();
+    updateActionAvailability();
+
+    try {
+      const data = await requestJson('/api/mode', { method: 'POST', body: { mode } });
+      if (state.stopped) return;
+      markOnline();
+      if (isStatusPayload(data)) {
+        applyStatus(data);
+      }
+      showToast(successMessage || `已切换到「${preset.label}」`, 'success');
+    } catch (error) {
+      if (!state.stopped) showToast(humanizeError(error, '切换模式失败'), 'error');
+    } finally {
+      state.activeMutations = Math.max(0, state.activeMutations - 1);
+      state.modeBusy = false;
+      renderModes();
+      updateActionAvailability();
+    }
+  }
+
+  async function savePreset() {
+    if (state.presetBusy || state.modeBusy || state.connection !== 'online' || state.stopped) return;
+
+    state.presetBusy = true;
+    state.activeMutations += 1;
+    state.mutationToken += 1;
+    updateActionAvailability();
+
+    try {
+      const data = await requestJson('/api/preset/save', { method: 'POST', body: {} });
+      if (state.stopped) return;
+      markOnline();
+      if (isStatusPayload(data)) {
+        applyStatus(data);
+      }
+      showToast('已保存当前转速组合为「我的预设」', 'success');
+    } catch (error) {
+      if (!state.stopped) showToast(humanizeError(error, '保存预设失败'), 'error');
+    } finally {
+      state.activeMutations = Math.max(0, state.activeMutations - 1);
+      state.presetBusy = false;
+      updateActionAvailability();
+      renderModes();
+    }
+  }
+
+  function openExitDialog() {
+    if (state.exitBusy || state.connection !== 'online') return;
+    dom.exitConfirmLabel.textContent = '恢复默认并退出';
+    dom.exitConfirmBtn.disabled = false;
+    dom.exitCancelBtn.disabled = false;
+    if (!dom.exitDialog.open) {
+      dom.exitDialog.showModal();
+    }
+  }
+
+  async function confirmExit() {
+    if (state.exitBusy) return;
+    state.exitBusy = true;
+    dom.exitConfirmBtn.disabled = true;
+    dom.exitCancelBtn.disabled = true;
+    dom.exitConfirmLabel.textContent = '正在退出…';
+    updateActionAvailability();
+
+    try {
+      await requestJson('/api/exit', { method: 'POST', body: {} });
+      state.stopped = true;
+      window.clearTimeout(state.pollTimer);
+      stopRemotePolling();
+      state.connection = 'exited';
+      if (dom.exitDialog.open) dom.exitDialog.close();
+      showToast('后台服务已退出，可以关闭此窗口', 'success');
+      updateConnectionUi();
+      updateActionAvailability();
+      renderAlerts();
+      renderModes();
+      renderFans();
+      updateUpdatedText();
+    } catch (error) {
+      showToast(humanizeError(error, '退出服务失败'), 'error');
+      dom.exitConfirmBtn.disabled = false;
+      dom.exitCancelBtn.disabled = false;
+      dom.exitConfirmLabel.textContent = '恢复默认并退出';
+    } finally {
+      state.exitBusy = false;
+    }
+  }
+
+  function bindEvents() {
+    dom.themeToggle.addEventListener('click', toggleTheme);
+    dom.refreshBtn.addEventListener('click', () => refreshStatus({ manual: true }));
+    dom.remoteRefreshBtn.addEventListener('click', () => refreshRemote({ refresh: true }));
+    dom.remoteAlertRegion.addEventListener('click', (event) => {
+      if (event.target.closest('[data-remote-action="retry"]')) {
+        refreshRemote({ refresh: true });
+      }
+    });
+    dom.deviceSwitch.addEventListener('click', (event) => {
+      const tab = event.target.closest('.device-tab');
+      if (!tab) return;
+      if (tab.dataset.device === 'remote') {
+        setDevice('remote', tab.dataset.remoteId);
+      } else {
+        setDevice('local');
+      }
+    });
+    dom.resetAllBtn.addEventListener('click', () => {
+      selectMode('default', '全部风扇已恢复 BIOS 默认控制');
+    });
+    dom.exitBtn.addEventListener('click', openExitDialog);
+    dom.savePresetBtn.addEventListener('click', savePreset);
+    dom.exitCancelBtn.addEventListener('click', () => dom.exitDialog.close());
+    dom.exitConfirmBtn.addEventListener('click', confirmExit);
+    dom.exitDialog.addEventListener('click', (event) => {
+      if (event.target === dom.exitDialog && !state.exitBusy) {
+        dom.exitDialog.close();
+      }
+    });
+    dom.exitDialog.addEventListener('close', () => {
+      if (!state.exitBusy) {
+        dom.exitConfirmBtn.disabled = false;
+        dom.exitCancelBtn.disabled = false;
+        dom.exitConfirmLabel.textContent = '恢复默认并退出';
+      }
+    });
+
+    dom.modeGrid.addEventListener('click', (event) => {
+      const card = event.target.closest('.mode-card');
+      if (!card || card.disabled) return;
+      const mode = card.dataset.mode;
+      if (!mode) return;
+      selectMode(mode);
+    });
+
+    dom.alertRegion.addEventListener('click', (event) => {
+      const retryButton = event.target.closest('[data-alert-action="retry"]');
+      if (retryButton) refreshStatus({ manual: true });
+    });
+
+    dom.showDisconnectedToggle.addEventListener('change', () => {
+      state.showDisconnected = dom.showDisconnectedToggle.checked;
+      try {
+        localStorage.setItem(DISCONNECTED_STORAGE_KEY, state.showDisconnected ? '1' : '0');
+      } catch (error) {
+        /* 忽略存储失败 */
+      }
+      renderFans();
+    });
+  }
+
+  function init() {
+    cacheDom();
+    state.theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    try {
+      state.showDisconnected = localStorage.getItem(DISCONNECTED_STORAGE_KEY) === '1';
+    } catch (error) {
+      state.showDisconnected = false;
+    }
+
+    applyTheme(state.theme, { persist: false });
+    dom.showDisconnectedToggle.checked = state.showDisconnected;
+    bindEvents();
+    updateConnectionUi();
+    renderDeviceSwitch();
+    renderModes();
+    renderAlerts();
+    renderHardware();
+    renderFans();
+    renderMeta();
+    updateUpdatedText();
+    updateActionAvailability();
+    refreshStatus();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

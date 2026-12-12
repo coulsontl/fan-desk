@@ -1,0 +1,10 @@
+# 构建产物与第三方运行库（build.ps1 会按需自动下载至 lib/）
+FanDesk.exe
+*.prebuild
+lib/*.dll
+
+# 个人配置与运行态文件（切勿提交）
+config.json
+runtime.port
+edge-profile/
+*.tmp

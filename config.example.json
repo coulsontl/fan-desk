@@ -1,0 +1,73 @@
+{
+  "theme": "light",
+  "localHostName": "本机",
+  "fanProfiles": {
+    "/lpc/nct6798d/0/control/1": {
+      "label": "CPU 风冷 ×1",
+      "role": "cpu",
+      "canStop": false,
+      "minPercent": 25,
+      "maxPercent": 100,
+      "noiseThreshold": null,
+      "hint": "防过热保护，最低 25%",
+      "order": 0,
+      "known": true
+    },
+    "/lpc/nct6798d/0/control/2": {
+      "label": "顶部机箱风扇 ×1",
+      "role": "case",
+      "canStop": true,
+      "minPercent": 0,
+      "maxPercent": 100,
+      "noiseThreshold": 60,
+      "hint": "占空比达到 60% 以上时噪音明显",
+      "order": 1,
+      "known": true
+    },
+    "/gpu-nvidia/0/control/1": {
+      "label": "显卡风扇 1",
+      "role": "gpu",
+      "canStop": true,
+      "minPercent": 0,
+      "maxPercent": 100,
+      "noiseThreshold": null,
+      "hint": "手动调速或交还驱动自动控制",
+      "order": 2,
+      "known": true
+    }
+  },
+  "presets": {
+    "silent": {
+      "label": "静音模式",
+      "desc": "机箱风扇低速运行，降低噪音",
+      "targets": {
+        "/lpc/nct6798d/0/control/2": 40
+      }
+    },
+    "balanced": {
+      "label": "均衡模式",
+      "desc": "散热与噪音的平衡点",
+      "targets": {
+        "/lpc/nct6798d/0/control/2": 55
+      }
+    },
+    "cooling": {
+      "label": "强冷散热",
+      "desc": "高负载与游戏时强化散热",
+      "targets": {
+        "/lpc/nct6798d/0/control/2": 80,
+        "/lpc/nct6798d/0/control/1": 80,
+        "/gpu-nvidia/0/control/1": 70
+      }
+    }
+  },
+  "remoteHosts": [
+    {
+      "id": "server",
+      "name": "Linux 服务器",
+      "host": "192.168.1.10",
+      "user": "root",
+      "desc": "Debian"
+    }
+  ]
+}
