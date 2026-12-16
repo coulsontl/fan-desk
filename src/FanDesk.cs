@@ -10,6 +10,7 @@ using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Security;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
@@ -78,6 +79,10 @@ namespace FanDesk
         private static Dictionary<string, FanProfileConfig> fanProfiles = new Dictionary<string, FanProfileConfig>(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, PresetConfig> presetConfigs = new Dictionary<string, PresetConfig>(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, object> configExtras = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        private const string BootSessionSubKey = @"SOFTWARE\FanDeskBootSession";
+        private static bool sameBootSession;
+        private static string savedLastMode = "default";
+        private static Dictionary<string, int> manualTargets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private static long lastPanelOpenTicks;
         private static int exitStarted;
         private static int cleanupStarted;
@@ -155,6 +160,7 @@ namespace FanDesk
                 isAdmin = DetectAdmin();
                 pawnIoInstalled = DetectPawnIo();
                 LoadConfig();
+                sameBootSession = CheckAndMarkBootSession();
                 InitializeHardware();
                 apiToken = GenerateApiToken();
                 RefreshAutoStartCache();
@@ -167,7 +173,7 @@ namespace FanDesk
 
                 Application.ApplicationExit += delegate { Cleanup(); };
                 SystemEvents.PowerModeChanged += OnPowerModeChanged;
-                SystemEvents.SessionEnding += delegate(object sender, SessionEndingEventArgs e) { Cleanup(); };
+                SystemEvents.SessionEnding += OnSessionEnding;
                 Application.ThreadException += delegate(object sender, ThreadExceptionEventArgs e)
                 {
                     Debug.WriteLine(e.Exception.ToString());
@@ -337,6 +343,8 @@ namespace FanDesk
         {
             theme = "light";
             activeMode = "default";
+            savedLastMode = "default";
+            manualTargets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             customPreset = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             customPresetSaved = false;
             localHostName = "本机";
@@ -396,6 +404,50 @@ namespace FanDesk
                                     value = 100;
                                 }
                                 customPreset[pair.Key] = value;
+                            }
+                            catch (Exception)
+                            {
+                            }
+                        }
+                    }
+                }
+
+                object lastModeValue;
+                if (data.TryGetValue("lastMode", out lastModeValue) && lastModeValue != null)
+                {
+                    string loadedLastMode = Convert.ToString(lastModeValue, CultureInfo.InvariantCulture);
+                    if (!string.IsNullOrEmpty(loadedLastMode))
+                    {
+                        loadedLastMode = loadedLastMode.Trim().ToLowerInvariant();
+                        if (string.Equals(loadedLastMode, "default", StringComparison.Ordinal) ||
+                            string.Equals(loadedLastMode, "silent", StringComparison.Ordinal) ||
+                            string.Equals(loadedLastMode, "balanced", StringComparison.Ordinal) ||
+                            string.Equals(loadedLastMode, "cooling", StringComparison.Ordinal) ||
+                            string.Equals(loadedLastMode, "custom", StringComparison.Ordinal) ||
+                            string.Equals(loadedLastMode, "manual", StringComparison.Ordinal))
+                        {
+                            savedLastMode = loadedLastMode;
+                        }
+                    }
+                }
+
+                object manualTargetsValue;
+                if (data.TryGetValue("manualTargets", out manualTargetsValue) && manualTargetsValue != null)
+                {
+                    Dictionary<string, object> manualData = manualTargetsValue as Dictionary<string, object>;
+                    if (manualData != null)
+                    {
+                        foreach (KeyValuePair<string, object> pair in manualData)
+                        {
+                            string targetKey = pair.Key == null ? "" : pair.Key.Trim();
+                            if (targetKey.Length == 0 || pair.Value == null)
+                            {
+                                continue;
+                            }
+                            try
+                            {
+                                int value = Convert.ToInt32(pair.Value, CultureInfo.InvariantCulture);
+                                manualTargets[targetKey] = ClampPercent(value, 0, 100);
                             }
                             catch (Exception)
                             {
@@ -611,6 +663,7 @@ namespace FanDesk
                 data["theme"] = theme;
                 data["lastMode"] = activeMode;
                 data["custom"] = new Dictionary<string, int>(customPreset);
+                data["manualTargets"] = new Dictionary<string, int>(manualTargets);
                 data["remoteHosts"] = remoteHosts;
                 data["localHostName"] = GetConfigExtra("localHostName", localHostName);
                 data["fanProfiles"] = GetConfigExtra("fanProfiles", new Dictionary<string, object>());
@@ -814,6 +867,78 @@ namespace FanDesk
             return null;
         }
 
+        private static bool CheckAndMarkBootSession()
+        {
+            try
+            {
+                return CheckAndMarkBootSessionUnder(Registry.LocalMachine);
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+            catch (SecurityException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+                return false;
+            }
+
+            try
+            {
+                return CheckAndMarkBootSessionUnder(Registry.CurrentUser);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+                return false;
+            }
+        }
+
+        private static bool CheckAndMarkBootSessionUnder(RegistryKey root)
+        {
+            using (RegistryKey existingKey = root.OpenSubKey(BootSessionSubKey, false))
+            {
+                if (existingKey != null)
+                {
+                    return true;
+                }
+            }
+
+            using (RegistryKey createdKey = root.CreateSubKey(
+                BootSessionSubKey,
+                RegistryKeyPermissionCheck.ReadWriteSubTree,
+                RegistryOptions.Volatile))
+            {
+                if (createdKey == null)
+                {
+                    return false;
+                }
+                createdKey.SetValue("Active", 1, RegistryValueKind.DWord);
+            }
+
+            return false;
+        }
+
+        private static void ClearBootSessionMarker()
+        {
+            ClearBootSessionMarkerUnder(Registry.LocalMachine);
+            ClearBootSessionMarkerUnder(Registry.CurrentUser);
+        }
+
+        private static void ClearBootSessionMarkerUnder(RegistryKey root)
+        {
+            try
+            {
+                root.DeleteSubKey(BootSessionSubKey, false);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+            }
+        }
+
         private static void InitializeHardware()
         {
             computer = new Computer(new VolatileSettings());            computer.IsMotherboardEnabled = true;
@@ -839,6 +964,17 @@ namespace FanDesk
 
                 CacheHardwareLocked();
                 RestoreAllDefaultsLocked();
+                if (sameBootSession)
+                {
+                    RestoreModeLocked(savedLastMode,
+                        new Dictionary<string, int>(manualTargets, StringComparer.OrdinalIgnoreCase), false);
+                }
+                else
+                {
+                    activeMode = "default";
+                    manualTargets.Clear();
+                    SaveConfig();
+                }
                 RefreshLocked(false);
             }
 
@@ -940,6 +1076,15 @@ namespace FanDesk
             recoveryThread.Start();
         }
 
+        private static void OnSessionEnding(object sender, SessionEndingEventArgs e)
+        {
+            if (e != null && e.Reason == SessionEndReasons.SystemShutdown)
+            {
+                ClearBootSessionMarker();
+            }
+            Cleanup();
+        }
+
         private static void RecoverAfterResume()
         {
             Thread.Sleep(2000);
@@ -948,19 +1093,35 @@ namespace FanDesk
                 return;
             }
 
+            string restoredMode = "default";
             try
             {
                 lock (stateLock)
                 {
+                    bool hadFailSafe = failSafeTriggered;
+                    string previousMode = activeMode;
+                    Dictionary<string, int> previousManual = new Dictionary<string, int>(manualTargets, StringComparer.OrdinalIgnoreCase);
+
                     RebuildComputerLocked();
                     RestoreAllDefaultsLocked();
-
-                    activeMode = "default";
                     failSafeTriggered = false;
                     failSafeReason = "";
                     consecutiveTempBreach = 0;
-                    SaveConfig();
+
+                    if (!hadFailSafe && !string.Equals(previousMode, "default", StringComparison.OrdinalIgnoreCase))
+                    {
+                        RestoreModeLocked(previousMode, previousManual, false);
+                        SaveConfig();
+                    }
+                    else
+                    {
+                        activeMode = "default";
+                        manualTargets.Clear();
+                        SaveConfig();
+                    }
+
                     RefreshLocked(false);
+                    restoredMode = activeMode;
                 }
             }
             catch (Exception ex)
@@ -968,7 +1129,16 @@ namespace FanDesk
                 Debug.WriteLine(ex.ToString());
             }
 
-            ShowBalloon("FanDesk", "系统已从睡眠恢复，风扇已安全重置为 BIOS 默认。", ToolTipIcon.Info);
+            UpdateTrayChecksSafe();
+
+            if (string.Equals(restoredMode, "default", StringComparison.OrdinalIgnoreCase))
+            {
+                ShowBalloon("FanDesk", "系统已从睡眠恢复，风扇保持 BIOS 默认。", ToolTipIcon.Info);
+            }
+            else
+            {
+                ShowBalloon("FanDesk", "系统已从睡眠恢复，已自动重新应用「" + GetModeLabel(restoredMode) + "」模式。", ToolTipIcon.Info);
+            }
         }
 
         private static void CacheHardwareLocked()
@@ -1944,6 +2114,11 @@ namespace FanDesk
 
         private static void ApplyPresetLocked(string mode)
         {
+            ApplyPresetLocked(mode, true);
+        }
+
+        private static void ApplyPresetLocked(string mode, bool saveAfter)
+        {
             if (mode == null)
             {
                 throw new ArgumentNullException("mode");
@@ -1977,6 +2152,7 @@ namespace FanDesk
             }
 
             activeMode = mode;
+            manualTargets.Clear();
             if (string.Equals(mode, "default", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(mode, "cooling", StringComparison.OrdinalIgnoreCase))
             {
@@ -1984,7 +2160,84 @@ namespace FanDesk
                 failSafeReason = "";
                 consecutiveTempBreach = 0;
             }
-            SaveConfig();
+            if (saveAfter)
+            {
+                SaveConfig();
+            }
+        }
+
+        private static void ApplyManualTargetsLocked(Dictionary<string, int> targets)
+        {
+            if (targets != null)
+            {
+                foreach (KeyValuePair<string, int> pair in targets)
+                {
+                    FanBinding binding;
+                    if (string.IsNullOrEmpty(pair.Key) || !fanBindingsById.TryGetValue(pair.Key, out binding))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (string.Equals(binding.Profile.Role, "gpu", StringComparison.OrdinalIgnoreCase) &&
+                            pair.Value <= 0)
+                        {
+                            StopGpuFan(binding);
+                        }
+                        else
+                        {
+                            binding.Control.SetSoftware(ClampPercent(
+                                pair.Value, binding.Profile.MinPercent, binding.Profile.MaxPercent));
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine(ex.ToString());
+                    }
+                }
+            }
+
+            CaptureManualTargetsLocked();
+            activeMode = HasSoftwareControlsLocked() ? "manual" : "default";
+        }
+
+        private static void RestoreModeLocked(string targetMode, Dictionary<string, int> savedManual, bool saveAfter)
+        {
+            string mode = string.IsNullOrEmpty(targetMode) ? "default" : targetMode.ToLowerInvariant();
+
+            if (string.Equals(mode, "silent", StringComparison.Ordinal) ||
+                string.Equals(mode, "balanced", StringComparison.Ordinal) ||
+                string.Equals(mode, "cooling", StringComparison.Ordinal))
+            {
+                ApplyPresetLocked(mode, saveAfter);
+                return;
+            }
+
+            if (string.Equals(mode, "custom", StringComparison.Ordinal) &&
+                customPresetSaved && customPreset.Count > 0)
+            {
+                ApplyPresetLocked("custom", saveAfter);
+                return;
+            }
+
+            if (string.Equals(mode, "manual", StringComparison.Ordinal) &&
+                savedManual != null && savedManual.Count > 0)
+            {
+                ApplyManualTargetsLocked(savedManual);
+                if (saveAfter)
+                {
+                    SaveConfig();
+                }
+                return;
+            }
+
+            activeMode = "default";
+            manualTargets.Clear();
+            if (saveAfter)
+            {
+                SaveConfig();
+            }
         }
 
         private static void ApplyConfiguredPresetLocked(string mode)
@@ -2194,6 +2447,7 @@ namespace FanDesk
             }
 
             activeMode = HasSoftwareControlsLocked() ? "manual" : "default";
+            CaptureManualTargetsLocked();
             failSafeTriggered = false;
             failSafeReason = "";
             SaveConfig();
@@ -2222,6 +2476,21 @@ namespace FanDesk
                 }
             }
             return false;
+        }
+
+        private static void CaptureManualTargetsLocked()
+        {
+            manualTargets.Clear();
+            foreach (FanBinding binding in fanBindings)
+            {
+                if (binding.Control.ControlMode != ControlMode.Software)
+                {
+                    continue;
+                }
+
+                int value = (int)Math.Round(binding.Control.SoftwareValue, MidpointRounding.AwayFromZero);
+                manualTargets[binding.ControlId] = ClampPercent(value, 0, 100);
+            }
         }
 
         private static int ClampPercent(int value, int minimum, int maximum)
@@ -2271,6 +2540,7 @@ namespace FanDesk
             customPreset = saved;
             customPresetSaved = true;
             activeMode = "custom";
+            manualTargets.Clear();
             failSafeTriggered = false;
             failSafeReason = "";
             SaveConfig();
@@ -4858,6 +5128,27 @@ echo ""END=1""
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         private static extern bool DestroyIcon(IntPtr handle);
 
+        private static void UpdateTrayChecksSafe()
+        {
+            try
+            {
+                if (trayMenu == null)
+                {
+                    return;
+                }
+                if (trayMenu.InvokeRequired)
+                {
+                    trayMenu.BeginInvoke(new MethodInvoker(UpdateTrayChecks));
+                    return;
+                }
+                UpdateTrayChecks();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine(ex.ToString());
+            }
+        }
+
         private static void UpdateTrayChecks()
         {
             if (trayMenu == null)
@@ -4943,6 +5234,10 @@ echo ""END=1""
             if (string.Equals(mode, "default", StringComparison.OrdinalIgnoreCase))
             {
                 return "BIOS 默认";
+            }
+            if (string.Equals(mode, "manual", StringComparison.OrdinalIgnoreCase))
+            {
+                return "手动调节";
             }
             if (string.Equals(mode, "custom", StringComparison.OrdinalIgnoreCase))
             {
